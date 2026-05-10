@@ -1,0 +1,47 @@
+name: Flood alert check
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # every 15 minutes
+  workflow_dispatch: {}      # allow manual run from the Actions tab
+
+permissions:
+  contents: write            # so the workflow can commit state.json
+
+concurrency:
+  group: flood-alert
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run alert check
+        env:
+          NTFY_TOPIC:     ${{ vars.NTFY_TOPIC     || 'north-bergen-flood' }}
+          LAT:            ${{ vars.LAT            || '40.7945' }}
+          LON:            ${{ vars.LON            || '-74.0247' }}
+          LABEL:          ${{ vars.LABEL          || 'Hudson Corridor' }}
+          WATCH_RATE:     ${{ vars.WATCH_RATE     || '0.5' }}
+          WARN_RATE:      ${{ vars.WARN_RATE      || '0.8' }}
+          HOURS_AHEAD:    ${{ vars.HOURS_AHEAD    || '24' }}
+          COOLDOWN_HOURS: ${{ vars.COOLDOWN_HOURS || '6' }}
+        run: node alerts/check.mjs
+
+      - name: Commit updated state
+        run: |
+          if [[ -n "$(git status --porcelain alerts/state.json)" ]]; then
+            git config user.name  "flood-alert-bot"
+            git config user.email "flood-alert-bot@users.noreply.github.com"
+            git add alerts/state.json
+            git commit -m "chore(alerts): update state [skip ci]"
+            git push
+          else
+            echo "No state changes."
+          fi
