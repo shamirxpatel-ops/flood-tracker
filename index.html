@@ -1,0 +1,3144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>North Bergen · Hudson Corridor Flood Tracker</title>
+  <meta name="description" content="Live hourly rainfall forecast and flood-risk indicator powered by the US National Weather Service. Configurable for any US location." />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700;9..144,900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
+  <style>
+    /* Collapsible details sections */
+    details.sat-section, details.match-section, details.wind-section, details.skill-section, details.tide-section {
+      margin-top: 1.4rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 2px 8px 0 rgba(0,0,0,0.04);
+      padding: 0;
+    }
+    details[open] > summary {
+      border-bottom: 1px solid var(--border);
+    }
+    details > summary {
+      font-size: 1.05rem;
+      font-weight: 700;
+      padding: 1.1rem 1.4rem 1.1rem 1.4rem;
+      cursor: pointer;
+      outline: none;
+      color: var(--text);
+      background: none;
+      border-radius: 14px 14px 0 0;
+      user-select: none;
+    }
+    details > div {
+      padding: 0 1.4rem 1.2rem 1.4rem;
+    }
+    /* Sticky quick-jump nav bar */
+    .quick-nav {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      gap: 1.1rem;
+      padding: 0.7rem 0 0.7rem 0;
+      margin-bottom: 1.2rem;
+      overflow-x: auto;
+    }
+    .quick-nav a {
+      color: var(--accent);
+      text-decoration: none;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 500;
+      font-size: 0.72rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      opacity: 0.9;
+      transition: opacity 0.15s;
+    }
+    .quick-nav a:hover {
+      opacity: 1;
+      text-decoration: underline;
+    }
+    :root {
+      --bg: #07090f;
+      --surface: #0f131c;
+      --surface-2: #161b27;
+      --border: #1f2737;
+      --border-strong: #2a3447;
+      --text: #e8edf7;
+      --text-muted: #8893ab;
+      --text-dim: #5b6479;
+
+      --safe: #22c55e;
+      --watch: #f59e0b;
+      --warn: #ef4444;
+      --critical: #b91c1c;
+
+      --accent: #38bdf8;
+      --accent-deep: #0ea5e9;
+      --accent-glow: rgba(56, 189, 248, 0.18);
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      padding: 1.4rem;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+
+    /* ── Header ── */
+    header.tracker-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      padding-bottom: 1rem;
+      margin-bottom: 1.4rem;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex; align-items: center; gap: 0.7rem;
+      font-weight: 700; letter-spacing: -0.01em;
+    }
+    .brand-text {
+      display: flex; align-items: baseline; gap: 0.55rem;
+      flex-wrap: wrap;
+    }
+    .brand-place {
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 500;
+      font-size: 0.72rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--text);
+    }
+    .brand-sep {
+      color: var(--accent);
+      font-weight: 400;
+      font-size: 0.72rem;
+    }
+    .brand-sub {
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 500;
+      font-size: 0.72rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+    .head-right {
+      display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap;
+    }
+    .head-settings-btn {
+      display: inline-flex; align-items: center; gap: 0.45rem;
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      padding: 0.45rem 0.75rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.7rem;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .head-settings-btn:hover {
+      background: var(--surface-2);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .head-settings-btn svg { opacity: 0.85; }
+    .brand-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+      animation: pulse 2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.6; transform: scale(0.85); }
+    }
+    .location-badge {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      padding: 0.35rem 0.7rem;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+    }
+    .location-badge .mono { color: var(--text); }
+
+    /* ── Status card ── */
+    .status-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.6rem;
+    }
+    .status-grid {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 1.6rem;
+      align-items: start;
+    }
+    @media (max-width: 720px) {
+      .status-grid { grid-template-columns: 1fr; }
+    }
+    .status-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--text-muted);
+      margin-bottom: 0.55rem;
+      font-weight: 600;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.55rem 1.1rem;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      letter-spacing: 0.04em;
+      margin-bottom: 0.9rem;
+      border: 1px solid transparent;
+    }
+    .status-pill.loading { background: rgba(91, 100, 121, 0.14); color: var(--text-muted); border-color: var(--border); }
+    .status-pill.safe    { background: rgba(34, 197, 94, 0.14);  color: var(--safe);     border-color: rgba(34, 197, 94, 0.4); }
+    .status-pill.watch   { background: rgba(245, 158, 11, 0.14); color: var(--watch);    border-color: rgba(245, 158, 11, 0.4); }
+    .status-pill.warn    { background: rgba(239, 68, 68, 0.14);  color: var(--warn);     border-color: rgba(239, 68, 68, 0.4); }
+    .status-pill.critical{ background: rgba(185, 28, 28, 0.18);  color: #fecaca;         border-color: rgba(185, 28, 28, 0.6); }
+    .status-detail { color: var(--text-muted); font-size: 0.92rem; line-height: 1.6; }
+    .status-detail strong { color: var(--text); font-weight: 600; }
+
+    .last-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      margin-top: 0.9rem;
+      padding: 0.3rem 0.7rem;
+      background: rgba(34, 197, 94, 0.1);
+      border: 1px solid rgba(34, 197, 94, 0.25);
+      border-radius: 999px;
+      color: var(--safe);
+      font-size: 0.74rem;
+      font-weight: 600;
+    }
+    .last-check .dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--safe);
+      box-shadow: 0 0 8px var(--safe);
+      animation: pulse 1.6s ease-in-out infinite;
+    }
+    .last-check.stale { background: rgba(245,158,11,0.1); border-color: rgba(245,158,11,0.3); color: var(--watch); }
+    .last-check.stale .dot { background: var(--watch); box-shadow: 0 0 8px var(--watch); }
+
+    .status-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.7rem;
+    }
+    .metric {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem 0.7rem;
+      text-align: center;
+    }
+    .metric-label {
+      font-size: 0.66rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-dim);
+      margin-bottom: 0.35rem;
+      font-weight: 600;
+    }
+    .metric-value {
+      font-size: 1.45rem;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.1;
+    }
+    .metric-sub {
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      margin-top: 0.2rem;
+    }
+    .window-strip {
+      margin-top: 0.85rem;
+      padding: 0.6rem 0.8rem;
+      background: rgba(245,158,11,0.08);
+      border: 1px solid rgba(245,158,11,0.25);
+      border-radius: 8px;
+      font-size: 0.82rem;
+      color: var(--text);
+    }
+
+    /* ── Chart ── */
+    .chart-section {
+      margin-top: 1.4rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.4rem;
+    }
+    .chart-section h2 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin-bottom: 0.3rem;
+    }
+    .chart-section .sub {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin-bottom: 1rem;
+    }
+    .chart-section .sub strong { color: var(--text); }
+    .chart-wrap {
+      width: 100%;
+      height: 260px;
+      position: relative;
+    }
+    canvas { width: 100% !important; height: 100% !important; display: block; }
+    .chart-legend {
+      display: flex;
+      gap: 1.4rem;
+      flex-wrap: wrap;
+      margin-top: 0.9rem;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+    .legend-item { display: flex; align-items: center; gap: 0.45rem; }
+    .legend-dot {
+      width: 10px; height: 10px; border-radius: 2px;
+    }
+
+    /* ── Footer ── */
+    footer.tracker-foot {
+      margin-top: 1.4rem;
+      padding: 1rem 0 0;
+      border-top: 1px solid var(--border);
+      font-size: 0.78rem;
+      color: var(--text-dim);
+      display: flex;
+      justify-content: space-between;
+      gap: 0.8rem;
+      flex-wrap: wrap;
+    }
+    footer.tracker-foot a { color: var(--accent); text-decoration: none; }
+    footer.tracker-foot a:hover { text-decoration: underline; }
+
+    /* ── NWS active alerts ── */
+    .alerts-wrap {
+      margin-bottom: 1.4rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+    }
+    .alert {
+      border-radius: 12px;
+      border: 1px solid;
+      padding: 0.95rem 1.1rem;
+      position: relative;
+    }
+    .alert .head {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      margin-bottom: 0.4rem;
+      flex-wrap: wrap;
+    }
+    .alert .badge {
+      font-size: 0.66rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      border: 1px solid currentColor;
+    }
+    .alert .title {
+      font-weight: 700;
+      font-size: 1rem;
+      color: #fff;
+    }
+    .alert .sender {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-left: auto;
+    }
+    .alert .meta {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-bottom: 0.5rem;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .alert details summary {
+      cursor: pointer;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+    .alert details summary:hover { color: var(--text); }
+    .alert details[open] summary { margin-bottom: 0.6rem; }
+    .alert .body {
+      font-size: 0.88rem;
+      line-height: 1.6;
+      color: var(--text);
+      white-space: pre-wrap;
+    }
+    .alert .instr {
+      margin-top: 0.7rem;
+      padding: 0.7rem 0.85rem;
+      background: rgba(255, 255, 255, 0.04);
+      border-left: 3px solid currentColor;
+      border-radius: 4px;
+      font-size: 0.85rem;
+      line-height: 1.55;
+      white-space: pre-wrap;
+    }
+    .alert .instr-label {
+      font-size: 0.66rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      opacity: 0.75;
+      margin-bottom: 0.25rem;
+    }
+    /* Severity coloring */
+    .alert.extreme  { background: rgba(185, 28, 28, 0.15); border-color: rgba(185, 28, 28, 0.55); color: #fecaca; }
+    .alert.severe   { background: rgba(239, 68, 68, 0.12); border-color: rgba(239, 68, 68, 0.5);  color: #fecaca; }
+    .alert.moderate { background: rgba(245, 158, 11, 0.1); border-color: rgba(245, 158, 11, 0.4); color: #fde68a; }
+    .alert.minor    { background: rgba(56, 189, 248, 0.08);border-color: rgba(56, 189, 248, 0.35);color: #bae6fd; }
+    .alert.unknown  { background: rgba(91, 100, 121, 0.1); border-color: var(--border-strong);    color: var(--text-muted); }
+
+    /* ── Saturation section ── */
+    .sat-section {
+      margin-top: 1.4rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.4rem;
+    }
+    .sat-section h2 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin-bottom: 0.3rem;
+      display: flex; align-items: center; gap: 0.55rem;
+      flex-wrap: wrap;
+    }
+    .sat-pill {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      border: 1px solid;
+    }
+    .sat-pill.dry         { color: #86efac; border-color: rgba(34,197,94,0.4);  background: rgba(34,197,94,0.1); }
+    .sat-pill.moist       { color: #bef264; border-color: rgba(132,204,22,0.4); background: rgba(132,204,22,0.1); }
+    .sat-pill.saturated   { color: #fde68a; border-color: rgba(245,158,11,0.4); background: rgba(245,158,11,0.1); }
+    .sat-pill.waterlogged { color: #fecaca; border-color: rgba(185,28,28,0.55); background: rgba(185,28,28,0.15); }
+    .sat-section .sub {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin-bottom: 1rem;
+    }
+    .sat-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.6rem;
+    }
+    @media (max-width: 480px) {
+      .sat-grid { grid-template-columns: 1fr; }
+    }
+    .sat-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem 0.7rem;
+      text-align: center;
+    }
+    .sat-card .label {
+      font-size: 0.66rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-dim);
+      font-weight: 600;
+      margin-bottom: 0.35rem;
+    }
+    .sat-card .value {
+      font-size: 1.45rem;
+      font-weight: 700;
+      color: var(--text);
+      font-family: 'JetBrains Mono', monospace;
+      line-height: 1.1;
+    }
+    .sat-card .sub {
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      margin-top: 0.2rem;
+      margin-bottom: 0;
+    }
+    .sat-explain {
+      margin-top: 1rem;
+      padding: 0.85rem 1rem;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      line-height: 1.55;
+      border: 1px solid;
+    }
+    .sat-explain.dry         { background: rgba(34,197,94,0.06);  border-color: rgba(34,197,94,0.25);  color: #bbf7d0; }
+    .sat-explain.moist       { background: rgba(132,204,22,0.06); border-color: rgba(132,204,22,0.25); color: #d9f99d; }
+    .sat-explain.saturated   { background: rgba(245,158,11,0.08); border-color: rgba(245,158,11,0.3);  color: #fde68a; }
+    .sat-explain.waterlogged { background: rgba(185,28,28,0.12);  border-color: rgba(185,28,28,0.45); color: #fecaca; }
+    .sat-explain strong { color: #fff; }
+
+    /* ── Historical match section ── */
+    .match-section {
+      margin-top: 1.4rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.4rem;
+    }
+    .match-section h2 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin-bottom: 0.3rem;
+      display: flex; align-items: center; gap: 0.55rem;
+      flex-wrap: wrap;
+    }
+    .match-section .sub {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin-bottom: 1rem;
+    }
+    .match-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+    }
+    .match-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.95rem 1.1rem;
+      position: relative;
+    }
+    .match-card.flooded   { border-left: 3px solid var(--warn); }
+    .match-card.no-flood  { border-left: 3px solid var(--safe); }
+    .match-card .head {
+      display: flex; align-items: baseline; gap: 0.7rem; flex-wrap: wrap;
+      margin-bottom: 0.4rem;
+    }
+    .match-card .date {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .match-card .similarity {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.12);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+    .match-card .outcome {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      border: 1px solid;
+    }
+    .match-card .outcome.flooded  { background: rgba(239, 68, 68, 0.12); color: var(--warn); border-color: rgba(239, 68, 68, 0.4); }
+    .match-card .outcome.no-flood { background: rgba(34, 197, 94, 0.12); color: var(--safe); border-color: rgba(34, 197, 94, 0.4); }
+    .match-card .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.5rem;
+      margin: 0.55rem 0 0.65rem;
+      font-size: 0.78rem;
+    }
+    @media (max-width: 480px) { .match-card .stats { grid-template-columns: repeat(2, 1fr); } }
+    .match-card .stat {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.4rem 0.55rem;
+    }
+    .match-card .stat .k {
+      font-size: 0.62rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-dim);
+      margin-bottom: 0.15rem;
+    }
+    .match-card .stat .v {
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .match-card .what-happened {
+      font-size: 0.86rem;
+      line-height: 1.55;
+      color: var(--text-muted);
+    }
+    .match-card .what-happened strong { color: var(--text); }
+    .match-summary {
+      font-size: 0.88rem;
+      line-height: 1.6;
+      color: var(--text-muted);
+      padding: 0.85rem 1rem;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 0.85rem;
+    }
+    .match-interp {
+      font-size: 0.86rem;
+      line-height: 1.55;
+      color: var(--text);
+      padding: 0.55rem 0.75rem;
+      background: rgba(255, 255, 255, 0.03);
+      border-left: 2px solid var(--border);
+      border-radius: 4px;
+      margin-bottom: 0.7rem;
+    }
+    .match-card.flooded  .match-interp { border-left-color: var(--warn); }
+    .match-card.no-flood .match-interp { border-left-color: var(--safe); }
+    .match-empty {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      padding: 0.85rem 1rem;
+      background: rgba(34, 197, 94, 0.06);
+      border: 1px solid rgba(34, 197, 94, 0.2);
+      border-radius: 10px;
+    }
+
+    /* ── Wind & coastal push ── */
+    .wind-section {
+      margin-top: 1.4rem;
+      padding: 1.25rem 1.4rem 1.1rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+    }
+    .wind-section h2 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin: 0 0 0.35rem;
+      display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap;
+    }
+    .wind-section .sub {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin: 0 0 1rem;
+      line-height: 1.55;
+    }
+    .wind-pill {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.18rem 0.6rem;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .wind-pill.bad     { color: #ef4444; border-color: rgba(239,68,68,0.45); background: rgba(239,68,68,0.1); }
+    .wind-pill.warn    { color: #f59e0b; border-color: rgba(245,158,11,0.45); background: rgba(245,158,11,0.1); }
+    .wind-pill.good    { color: #22c55e; border-color: rgba(34,197,94,0.45); background: rgba(34,197,94,0.08); }
+    .wind-pill.neutral { color: var(--text-muted); }
+    .wind-grid {
+      display: grid;
+      grid-template-columns: 110px 1fr;
+      gap: 1.2rem;
+      align-items: center;
+    }
+    @media (max-width: 480px) {
+      .wind-grid { grid-template-columns: 90px 1fr; gap: 0.9rem; }
+    }
+    .wind-arrow-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .wind-arrow {
+      width: 90px; height: 90px;
+      transition: transform 0.6s cubic-bezier(.4,0,.2,1);
+      transform-origin: 50% 50%;
+    }
+    @media (max-width: 480px) { .wind-arrow { width: 72px; height: 72px; } }
+    .wind-from {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .wind-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.6rem;
+    }
+    .wind-stat {
+      padding: 0.55rem 0.7rem;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    .wind-stat .k {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin-bottom: 0.2rem;
+    }
+    .wind-stat .v {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1.15rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .wind-stat .v .u {
+      font-size: 0.72rem;
+      font-weight: 400;
+      color: var(--text-muted);
+      margin-left: 0.15rem;
+    }
+    .wind-advice {
+      margin-top: 0.85rem;
+      padding: 0.7rem 0.9rem;
+      font-size: 0.86rem;
+      line-height: 1.55;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border-left: 3px solid var(--border);
+      color: var(--text);
+    }
+    .wind-advice.bad     { border-left-color: #ef4444; background: rgba(239,68,68,0.06); }
+    .wind-advice.warn    { border-left-color: #f59e0b; background: rgba(245,158,11,0.06); }
+    .wind-advice.good    { border-left-color: #22c55e; background: rgba(34,197,94,0.05); }
+
+    /* ── Radar nowcast ── */
+    .radar-section {
+      margin-top: 1.4rem;
+      padding: 1.25rem 1.4rem 1.1rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+    }
+    .radar-section h2 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin: 0 0 0.35rem;
+      display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap;
+    }
+    .radar-section .sub {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin: 0 0 0.85rem;
+      line-height: 1.55;
+    }
+    .radar-pill {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      font-weight: 500;
+      padding: 0.18rem 0.55rem;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      color: var(--text-muted);
+    }
+    .radar-pill.live { color: #ef4444; border-color: rgba(239,68,68,0.4); }
+    .radar-pill.future { color: #60a5fa; border-color: rgba(96,165,250,0.4); }
+    .radar-map {
+      width: 100%;
+      height: 380px;
+      border-radius: 10px;
+      background: #0a0d14;
+      position: relative;
+      overflow: hidden;
+    }
+    /* Mute the bright basemap to fit the dark UI without losing readability */
+    .radar-map .leaflet-tile-pane .leaflet-layer:first-child {
+      filter: brightness(0.78) saturate(0.85) contrast(0.95);
+    }
+    @media (max-width: 600px) { .radar-map { height: 300px; } }
+    .radar-controls {
+      display: flex;
+      align-items: center;
+      gap: 0.7rem;
+      margin-top: 0.7rem;
+      flex-wrap: wrap;
+    }
+    .radar-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.4rem 0.85rem;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .radar-btn:hover { background: var(--border); border-color: var(--border-strong); }
+    .radar-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .radar-time {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85rem;
+      color: var(--text);
+      min-width: 11ch;
+      text-align: center;
+    }
+    .radar-time .label {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      display: block;
+      margin-bottom: 0.1rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .radar-scrub {
+      flex: 1;
+      min-width: 140px;
+      accent-color: #60a5fa;
+    }
+    .radar-legend {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      margin-top: 0.6rem;
+      flex-wrap: wrap;
+    }
+    .radar-legend .gradient {
+      width: 140px; height: 8px;
+      border-radius: 4px;
+      background: linear-gradient(90deg, rgba(0,200,255,0.6) 0%, rgba(0,255,100,0.7) 25%, rgba(255,255,0,0.8) 50%, rgba(255,140,0,0.85) 75%, rgba(220,40,40,0.9) 100%);
+    }
+    .radar-error {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      padding: 0.85rem 1rem;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    /* Leaflet attribution restyle to match dark theme */
+    .leaflet-container { background: #07090f !important; }
+    .leaflet-control-attribution {
+      background: rgba(15, 19, 28, 0.85) !important;
+      color: var(--text-muted) !important;
+      font-size: 0.7rem !important;
+    }
+    .leaflet-control-attribution a { color: #60a5fa !important; }
+
+    /* ── Forecast skill scoreboard ── */
+    .skill-section {
+      margin-top: 1.4rem;
+      padding: 1.25rem 1.4rem 1.1rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+    }
+    .skill-section h2 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin: 0 0 0.35rem;
+      display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap;
+    }
+    .skill-section .sub {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin: 0 0 1rem;
+      line-height: 1.55;
+    }
+    .skill-grade {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.18rem 0.6rem;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .skill-grade.a { color: #22c55e; border-color: rgba(34,197,94,0.45); background: rgba(34,197,94,0.08); }
+    .skill-grade.b { color: #84cc16; border-color: rgba(132,204,22,0.45); background: rgba(132,204,22,0.08); }
+    .skill-grade.c { color: #f59e0b; border-color: rgba(245,158,11,0.45); background: rgba(245,158,11,0.08); }
+    .skill-grade.d { color: #ef4444; border-color: rgba(239,68,68,0.45); background: rgba(239,68,68,0.1); }
+    .skill-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.6rem;
+      margin-bottom: 0.85rem;
+    }
+    @media (max-width: 480px) { .skill-stats { grid-template-columns: 1fr; } }
+    .skill-stat {
+      padding: 0.65rem 0.8rem;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    .skill-stat .k {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin-bottom: 0.2rem;
+    }
+    .skill-stat .v {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1.15rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .skill-stat .v .u {
+      font-size: 0.72rem;
+      font-weight: 400;
+      color: var(--text-muted);
+      margin-left: 0.15rem;
+    }
+    .skill-stat .hint {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-top: 0.25rem;
+      line-height: 1.4;
+    }
+    .skill-history {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+      align-items: center;
+      padding: 0.55rem 0.7rem;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 0.7rem;
+    }
+    .skill-history .dot {
+      width: 14px; height: 14px;
+      border-radius: 3px;
+      flex-shrink: 0;
+      cursor: help;
+    }
+    .skill-history .dot.hit  { background: #22c55e; }
+    .skill-history .dot.near { background: #84cc16; }
+    .skill-history .dot.miss { background: #f59e0b; }
+    .skill-history .dot.bust { background: #ef4444; }
+    .skill-history .label {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-right: 0.4rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .skill-empty {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      padding: 0.85rem 1rem;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      line-height: 1.55;
+    }
+    .skill-interp {
+      font-size: 0.85rem;
+      line-height: 1.55;
+      color: var(--text);
+      padding: 0.7rem 0.9rem;
+      background: var(--surface-2);
+      border-left: 3px solid var(--border);
+      border-radius: 8px;
+    }
+
+    /* ── Tide section ── */
+    .tide-section {
+      margin-top: 1.4rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.4rem;
+    }
+    .tide-section h2 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin-bottom: 0.3rem;
+      display: flex; align-items: center; gap: 0.55rem;
+      flex-wrap: wrap;
+    }
+    .tide-station-pill {
+      font-size: 0.7rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      padding: 0.2rem 0.55rem;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+    }
+    .tide-section .sub {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin-bottom: 1rem;
+    }
+    .tide-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 0.6rem;
+    }
+    .tide-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.75rem 0.75rem;
+      text-align: center;
+    }
+    .tide-card .kind {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      font-weight: 700;
+      margin-bottom: 0.3rem;
+    }
+    .tide-card.high .kind { color: #38bdf8; }
+    .tide-card.low  .kind { color: #94a3b8; }
+    .tide-card .when {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .tide-card .height {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 0.2rem;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .combo-callout {
+      margin-top: 1rem;
+      padding: 0.85rem 1rem;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      line-height: 1.55;
+      border: 1px solid;
+    }
+    .combo-callout.danger {
+      background: rgba(185, 28, 28, 0.12);
+      border-color: rgba(185, 28, 28, 0.45);
+      color: #fecaca;
+    }
+    .combo-callout.warn {
+      background: rgba(245, 158, 11, 0.1);
+      border-color: rgba(245, 158, 11, 0.35);
+      color: #fde68a;
+    }
+    .combo-callout.safe {
+      background: rgba(34, 197, 94, 0.08);
+      border-color: rgba(34, 197, 94, 0.3);
+      color: #bbf7d0;
+    }
+    .combo-callout strong { color: #fff; }
+    .combo-callout .label {
+      display: inline-block;
+      font-size: 0.7rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      font-weight: 700;
+      margin-bottom: 0.3rem;
+      opacity: 0.8;
+    }
+
+    /* ── Settings panel ── */
+    details.settings {
+      margin-top: 1rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.9rem 1.1rem;
+    }
+    details.settings summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.9rem;
+      color: var(--text);
+    }
+    details.settings .settings-body {
+      margin-top: 0.9rem;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 0.7rem;
+    }
+    details.settings label {
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+    details.settings input {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.5rem 0.7rem;
+      border-radius: 6px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85rem;
+    }
+    details.settings input:focus { outline: none; border-color: var(--accent); }
+    details.settings .actions {
+      grid-column: 1 / -1;
+      display: flex;
+      gap: 0.6rem;
+      margin-top: 0.4rem;
+    }
+    details.settings button {
+      background: var(--accent);
+      color: #07090f;
+      border: none;
+      padding: 0.55rem 1rem;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    details.settings button.secondary {
+      background: transparent;
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+    }
+    details.settings .url-out {
+      grid-column: 1 / -1;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      word-break: break-all;
+      padding: 0.55rem 0.7rem;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    details.settings .help {
+      grid-column: 1 / -1;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      line-height: 1.55;
+      padding: 0.85rem 1rem;
+      background: rgba(56, 189, 248, 0.06);
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      border-radius: 8px;
+      margin-bottom: 0.4rem;
+    }
+    details.settings .help strong { color: var(--text); }
+    details.settings .help code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.78rem;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 0.1rem 0.35rem;
+      border-radius: 4px;
+      color: var(--text);
+    }
+    details.settings .help ol { margin: 0.5rem 0 0 1.2rem; }
+    details.settings .help li { margin-bottom: 0.3rem; }
+    details.settings .help a { color: var(--accent); }
+    details.settings .hint {
+      font-size: 0.72rem;
+      color: var(--text-dim);
+      font-weight: 400;
+      margin-top: 0.2rem;
+    }
+
+    /* ── Subscribe / push alerts ── */
+    .alerts-section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.6rem 1.6rem 1.4rem;
+      margin-top: 1.4rem;
+    }
+    .alerts-section h2 {
+      margin: 0 0 0.4rem;
+      font-size: 1.15rem;
+      letter-spacing: -0.01em;
+    }
+    .alerts-section .sub {
+      margin: 0 0 1.2rem;
+      color: var(--text-muted);
+      font-size: 0.88rem;
+      line-height: 1.5;
+    }
+    .alerts-section .sub a { color: var(--accent); }
+    .alerts-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1rem;
+    }
+    .alerts-step {
+      display: flex;
+      gap: 0.75rem;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.9rem 1rem;
+      align-items: flex-start;
+    }
+    .alerts-step-num {
+      flex: 0 0 auto;
+      width: 1.6rem; height: 1.6rem;
+      display: grid; place-items: center;
+      background: var(--accent);
+      color: #fff;
+      border-radius: 50%;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+    .alerts-step-body { flex: 1 1 auto; min-width: 0; }
+    .alerts-step-title {
+      font-weight: 600;
+      font-size: 0.92rem;
+      margin-bottom: 0.4rem;
+    }
+    .alerts-step-hint {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 0.4rem;
+      line-height: 1.45;
+    }
+    .alerts-links { display: flex; flex-wrap: wrap; gap: 0.4rem 0.8rem; }
+    .alerts-link {
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 0.82rem;
+      font-weight: 500;
+    }
+    .alerts-link:hover { text-decoration: underline; }
+    .alerts-topic {
+      display: flex; align-items: center; gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+    .alerts-topic code {
+      font-family: 'JetBrains Mono', monospace;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 0.3rem 0.55rem;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      color: var(--text);
+    }
+    .alerts-copy-btn {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      padding: 0.3rem 0.7rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.7rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .alerts-copy-btn:hover { background: var(--surface); border-color: var(--accent); color: var(--accent); }
+    .alerts-copy-btn.copied { background: var(--safe); border-color: var(--safe); color: #06210f; }
+    .alerts-qr {
+      display: block;
+      width: 140px; height: 140px;
+      background: #fff;
+      border-radius: 8px;
+      padding: 6px;
+      border: 1px solid var(--border);
+    }
+    .alerts-howitworks {
+      margin-top: 1.1rem;
+      border-top: 1px dashed var(--border);
+      padding-top: 0.9rem;
+    }
+    .alerts-howitworks > summary {
+      cursor: pointer;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      font-weight: 500;
+      list-style: none;
+    }
+    .alerts-howitworks > summary::before { content: "▸ "; color: var(--accent); }
+    .alerts-howitworks[open] > summary::before { content: "▾ "; }
+    .alerts-howitworks > div {
+      margin-top: 0.6rem;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      line-height: 1.55;
+    }
+    .alerts-howitworks p { margin: 0 0 0.6rem; }
+
+    @media (max-width: 720px) {
+      .alerts-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+
+    <!-- Sticky quick-jump nav bar -->
+    <nav class="quick-nav" id="quickNav">
+      <a href="#alertsWrap">Alerts</a>
+      <a href="#statusCard">Status</a>
+      <a href="#chartSection">Rainfall</a>
+      <a href="#radarSection">Radar</a>
+      <a href="#windSection">Wind</a>
+      <a href="#skillSection">Skill</a>
+      <a href="#satSection">Saturation</a>
+      <a href="#matchSection">Historical</a>
+      <a href="#tideSection">Tide</a>
+      <a href="#alertsSection">Subscribe</a>
+    </nav>
+
+    <header class="tracker-head">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span class="brand-text">
+          <span class="brand-place">North Bergen</span>
+          <span class="brand-sep">·</span>
+          <span class="brand-sub">Hudson Corridor Flood Tracker</span>
+        </span>
+      </div>
+      <div class="head-right">
+        <div class="location-badge">
+          <span id="locLabel">—</span> · <span class="mono" id="locCoords">—</span>
+        </div>
+        <button type="button" class="head-settings-btn" id="headSettingsBtn" aria-label="Configure location and thresholds">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Configure</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Active NWS alerts (shown only when present) -->
+    <div class="alerts-wrap" id="alertsWrap" hidden></div>
+
+    <!-- Status card -->
+    <div class="status-card" id="statusCard">
+      <div class="status-grid">
+        <div>
+          <div class="status-label">Current threat level</div>
+          <div class="status-pill loading" id="threatPill"><span>Loading NWS data…</span></div>
+          <div class="status-detail" id="threatDetail">
+            Fetching live hourly precipitation forecast from <strong>api.weather.gov</strong>…
+          </div>
+          <div class="last-check" id="lastCheck">
+            <span class="dot"></span>
+            <span id="lastCheckText">Checking NWS…</span>
+          </div>
+        </div>
+        <div class="status-metrics">
+          <div class="metric">
+            <div class="metric-label">Peak rate</div>
+            <div class="metric-value mono" id="mPeak">—</div>
+            <div class="metric-sub" id="mPeakWhen">in/hr · 48h</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Hours over threshold</div>
+            <div class="metric-value mono" id="mHours">—</div>
+            <div class="metric-sub" id="mHoursSub">in next 48h</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Total expected</div>
+            <div class="metric-value mono" id="mTotal">—</div>
+            <div class="metric-sub">inches, 48h</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Chart -->
+    <section class="chart-section" id="chartSection">
+      <h2>48-hour rainfall forecast</h2>
+      <p class="sub">
+        Hourly precipitation rate from NWS gridded forecast.
+        Red line = <strong id="threshLabel">flood threshold</strong>.
+        Amber line = <strong id="watchLabel">watch threshold</strong>.
+      </p>
+      <div class="chart-wrap"><canvas id="chart"></canvas></div>
+      <div class="chart-legend">
+        <div class="legend-item"><div class="legend-dot" style="background:#38bdf8"></div>Forecast (in/hr)</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#ef4444; height: 3px"></div><span id="legFlood">flood threshold</span></div>
+        <div class="legend-item"><div class="legend-dot" style="background:#f59e0b; height: 3px"></div><span id="legWatch">watch threshold</span></div>
+      </div>
+    </section>
+
+    <!-- Radar nowcast -->
+    <section class="radar-section" id="radarSection">
+      <h2>
+        Live radar
+        <span class="radar-pill" id="radarPill">loading…</span>
+      </h2>
+      <p class="sub">
+        Animated precipitation radar for the past 2 hours plus a 30-minute nowcast. Watch storms approach in real time. Data: <a href="https://www.rainviewer.com/" target="_blank" rel="noopener" style="color:#60a5fa">RainViewer</a>.
+      </p>
+      <div class="radar-map" id="radarMap"></div>
+      <div class="radar-controls">
+        <button class="radar-btn" id="radarPlayBtn" type="button" aria-label="Play / pause">▶ Play</button>
+        <input type="range" class="radar-scrub" id="radarScrub" min="0" max="0" value="0" step="1" aria-label="Radar timeline" />
+        <div class="radar-time">
+          <span class="label" id="radarTimeLabel">frame</span>
+          <span id="radarTime">—</span>
+        </div>
+      </div>
+      <div class="radar-legend">
+        <span>Light</span>
+        <div class="gradient"></div>
+        <span>Heavy</span>
+        <span style="margin-left:auto; opacity:0.7">map © OpenStreetMap</span>
+      </div>
+    </section>
+
+    <!-- Wind & coastal push -->
+    <section class="wind-section" id="windSection" hidden></section>
+
+    <!-- Forecast skill scoreboard -->
+    <section class="skill-section" id="skillSection" hidden></section>
+
+    <!-- Ground saturation (antecedent rainfall) -->
+    <section class="sat-section" id="satSection" hidden>
+      <h2>
+        Ground saturation
+        <span class="sat-pill" id="satPill">—</span>
+      </h2>
+      <p class="sub">
+        How much rain has already fallen here in the last 3 days. Saturated ground absorbs less water — meaning a smaller storm can flood than the threshold would suggest.
+      </p>
+      <div class="sat-grid">
+        <div class="sat-card">
+          <div class="label">Last 24 hours</div>
+          <div class="value" id="sat24">—</div>
+          <div class="sub">inches</div>
+        </div>
+        <div class="sat-card">
+          <div class="label">Last 48 hours</div>
+          <div class="value" id="sat48">—</div>
+          <div class="sub">inches</div>
+        </div>
+        <div class="sat-card">
+          <div class="label">Last 72 hours</div>
+          <div class="value" id="sat72">—</div>
+          <div class="sub">inches</div>
+        </div>
+      </div>
+      <div class="sat-explain" id="satExplain"></div>
+    </section>
+
+    <!-- Historical match -->
+    <section class="match-section" id="matchSection" hidden>
+      <h2>
+        Historical match
+        <span class="tide-station-pill" id="matchSourcePill">default events</span>
+      </h2>
+      <p class="sub">
+        Comparing the current 48h forecast against past storms with known outcomes. Closer matches mean today's storm is meteorologically similar to what happened then — useful for translating numbers into "what's likely to happen here."
+      </p>
+      <div class="match-list" id="matchList"></div>
+      <details style="margin-top: 1rem">
+        <summary style="cursor:pointer; font-size:0.82rem; color:var(--text-muted); font-weight:500">
+          How matching works
+        </summary>
+        <div style="margin-top:0.6rem; font-size:0.82rem; color:var(--text-muted); line-height:1.55">
+          For each historical event, we compute a similarity score from three features of the forecast vs. the event: peak hourly rainfall, total rainfall, and duration of the storm window. Lower distance = closer match. Match strength shown is <code style="font-family:'JetBrains Mono',monospace; font-size:0.78rem; background:var(--surface-2); padding:0.1rem 0.35rem; border-radius:3px">100% × max(0, 1 − distance)</code>. Outcomes shown are real, validated events from the local flood record.
+        </div>
+      </details>
+    </section>
+
+    <!-- Tide -->
+    <section class="tide-section" id="tideSection" hidden>
+      <h2>
+        Tides next 48h
+        <span class="tide-station-pill" id="tideStationPill">station —</span>
+      </h2>
+      <p class="sub">
+        High tides limit how fast storm sewers can drain. A heavy-rain peak that lands within ±2h of a high tide is the worst case for backflow flooding.
+      </p>
+      <div class="tide-grid" id="tideGrid"></div>
+      <div id="comboCallout"></div>
+    </section>
+
+    <!-- Subscribe to push alerts (ntfy) -->
+    <section class="alerts-section" id="alertsSection">
+      <h2>Get a push when it&rsquo;s about to rain hard</h2>
+      <p class="sub">
+        We watch the NWS forecast every 15 minutes and push an alert when the next 24 hours
+        cross <strong>0.5″/hr</strong> (watch) or <strong>0.8″/hr</strong> (warning).
+        Free, anonymous, no phone number required &mdash; powered by
+        <a href="https://ntfy.sh/" target="_blank" rel="noopener">ntfy.sh</a>.
+      </p>
+
+      <div class="alerts-grid">
+        <div class="alerts-step">
+          <div class="alerts-step-num">1</div>
+          <div class="alerts-step-body">
+            <div class="alerts-step-title">Install the ntfy app</div>
+            <div class="alerts-links">
+              <a class="alerts-link" href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank" rel="noopener">iPhone &rarr;</a>
+              <a class="alerts-link" href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noopener">Android &rarr;</a>
+              <a class="alerts-link" href="https://ntfy.sh/north-bergen-flood" target="_blank" rel="noopener">Web &rarr;</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="alerts-step">
+          <div class="alerts-step-num">2</div>
+          <div class="alerts-step-body">
+            <div class="alerts-step-title">Subscribe to the topic</div>
+            <div class="alerts-topic">
+              <code id="alertsTopic">north-bergen-flood</code>
+              <button type="button" id="alertsCopyBtn" class="alerts-copy-btn" aria-label="Copy topic name">Copy</button>
+            </div>
+            <div class="alerts-step-hint">In the app: tap <strong>+</strong> → paste topic → <strong>Subscribe</strong>.</div>
+          </div>
+        </div>
+
+        <div class="alerts-step">
+          <div class="alerts-step-num">3</div>
+          <div class="alerts-step-body">
+            <div class="alerts-step-title">Or scan to subscribe</div>
+            <img class="alerts-qr"
+                 alt="QR code to subscribe to north-bergen-flood on ntfy.sh"
+                 src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=2&data=https%3A%2F%2Fntfy.sh%2Fnorth-bergen-flood" />
+          </div>
+        </div>
+      </div>
+
+      <details class="alerts-howitworks">
+        <summary>How alerts work &amp; privacy</summary>
+        <div>
+          <p>
+            A scheduled job (GitHub Actions, every 15 minutes) fetches the same NWS forecast
+            this page uses, computes the peak hourly rainfall over the next 24 hours, and
+            publishes to the public ntfy topic when thresholds are crossed. A 6-hour cooldown
+            prevents spam.
+          </p>
+          <p>
+            ntfy.sh is anonymous: no signup, no phone number, no email. Anyone who knows the
+            topic name can subscribe (or unsubscribe). The topic is public &mdash; treat it
+            like a public radio frequency. If you want a private channel for your block,
+            pick a less-guessable topic name and share it directly.
+          </p>
+          <p style="opacity:0.75">
+            Not an official emergency service. Always defer to NWS warnings and 911.
+          </p>
+        </div>
+      </details>
+    </section>
+
+    <!-- Settings -->
+    <details class="settings" id="settingsDetails">
+      <summary>Configure location &amp; thresholds</summary>
+      <div class="settings-body">
+
+        <div class="help">
+          <strong>What is this?</strong> The tracker can show flood risk for any US location.
+          Use these fields to point it at your neighborhood and tune when it should warn you.
+          <ol>
+            <li>Enter your <strong>latitude / longitude</strong> (right-click your house in <a href="https://www.google.com/maps" target="_blank" rel="noopener">Google Maps</a> → click the coordinates to copy).</li>
+            <li>Set <strong>flood threshold</strong> = the rainfall rate at which your area starts flooding (see hints below).</li>
+            <li>Click <strong>Apply &amp; reload</strong> to see the new forecast, or <strong>Copy share link</strong> to send the configured URL to a neighbor.</li>
+          </ol>
+        </div>
+
+        <label>
+          Latitude
+          <input type="text" id="iLat" placeholder="40.7945" />
+          <span class="hint">Decimal degrees. North = positive.</span>
+        </label>
+        <label>
+          Longitude
+          <input type="text" id="iLon" placeholder="-74.0247" />
+          <span class="hint">Decimal degrees. West = negative (most of US).</span>
+        </label>
+        <label>
+          Label
+          <input type="text" id="iLabel" placeholder="My neighborhood" />
+          <span class="hint">Display name shown in the header.</span>
+        </label>
+        <label>
+          Flood threshold (in/hr)
+          <input type="text" id="iThresh" placeholder="0.8" />
+          <span class="hint">Rate at which your area floods. Default 0.8 is validated for North Bergen. Coastal/low-lying: try 0.5–0.7. Higher ground: 1.0+.</span>
+        </label>
+        <label>
+          Watch threshold (in/hr)
+          <input type="text" id="iWatch" placeholder="0.5" />
+          <span class="hint">Lower bar for a "heads up" before flood-level rain. Usually 60–70% of flood threshold.</span>
+        </label>
+        <label>
+          Tide station ID <span style="font-weight:400;opacity:0.7">(NOAA, blank = none)</span>
+          <input type="text" id="iTide" placeholder="8518750" />
+          <span class="hint">NOAA CO-OPS station near you. Find one at <a href="https://tidesandcurrents.noaa.gov/map/" target="_blank" rel="noopener" style="color:var(--accent)">tidesandcurrents.noaa.gov</a>. Leave blank for inland.</span>
+        </label>
+
+        <div class="actions">
+          <button id="bApply" type="button">Apply &amp; reload</button>
+          <button id="bShare" type="button" class="secondary">Copy share link</button>
+        </div>
+        <div class="url-out" id="urlOut">URL will appear here…</div>
+
+        <div class="help">
+          <strong>Calibrating your flood threshold:</strong>
+          The default <code>0.8″/hr</code> was matched against 7 documented basement-flooding events
+          on the Hudson Avenue corridor in North Bergen. Your local number will differ.
+          <ol>
+            <li>Make a list of dates when your street/basement actually flooded.</li>
+            <li>Look up <em>peak hourly rainfall</em> on each of those days at the nearest NWS station (<a href="https://www.weather.gov/wrh/Climate" target="_blank" rel="noopener">weather.gov/wrh/Climate</a>).</li>
+            <li>Pick the <strong>lowest</strong> peak rate that flooded — that's your flood threshold.</li>
+            <li>Set watch ≈ 60–70% of that number.</li>
+          </ol>
+        </div>
+
+      </div>
+    </details>
+
+    <footer class="tracker-foot">
+      <span>
+        Source: <a href="https://www.weather.gov/documentation/services-web-api" target="_blank" rel="noopener">api.weather.gov</a>
+        · Last updated <span id="lastUpdated" class="mono">—</span>
+        · Auto-refresh every 15 min
+      </span>
+      <span>
+        Not an official emergency alert. In emergencies call 911.
+      </span>
+    </footer>
+
+  </div>
+
+  <script>
+    // ──────────────────────────────────────────────
+    // Flood Tracker — live NWS forecast (location-agnostic)
+    // URL params: ?lat=&lon=&label=&threshold=&watch=
+    // ──────────────────────────────────────────────
+    const params = new URLSearchParams(location.search);
+
+    const CONFIG = {
+      lat:       parseFloat(params.get('lat'))       || 40.7945,
+      lon:       parseFloat(params.get('lon'))       || -74.0247,
+      label:     params.get('label')                 || 'North Bergen, NJ',
+      threshold: parseFloat(params.get('threshold')) || 0.8,
+      watch:     parseFloat(params.get('watch'))     || 0.5,
+      tideStation: params.get('tideStation') ?? '8518750',  // NOAA — The Battery, NYC
+      eventsUrl:   params.get('eventsUrl') || null,         // optional override JSON
+      coastBearing: parseFloat(params.get('coastBearing') ?? '270'), // direction inland from coast (NJ/NY metro = 270° = west)
+      hoursAhead: 48,
+    };
+
+    const MM_PER_INCH = 25.4;
+    let _grid = null;
+
+    // ── Render config-derived labels ──
+    function applyConfigLabels() {
+      document.getElementById('locLabel').textContent = CONFIG.label;
+      document.getElementById('locCoords').textContent = `${CONFIG.lat.toFixed(4)}, ${CONFIG.lon.toFixed(4)}`;
+      const t = CONFIG.threshold.toFixed(2) + '″/hr flood threshold';
+      const w = CONFIG.watch.toFixed(2) + '″/hr watch threshold';
+      document.getElementById('threshLabel').textContent = t;
+      document.getElementById('watchLabel').textContent = w;
+      document.getElementById('legFlood').textContent = t;
+      document.getElementById('legWatch').textContent = w;
+      document.getElementById('mHoursSub').textContent =
+        `over ${CONFIG.threshold.toFixed(2)}″/hr in 48h`;
+      document.title = `North Bergen · Hudson Corridor Flood Tracker — ${CONFIG.label}`;
+    }
+    applyConfigLabels();
+
+    // ── NWS API ──
+    async function getGridpoint() {
+      if (_grid) return _grid;
+      const r = await fetch(`https://api.weather.gov/points/${CONFIG.lat},${CONFIG.lon}`, {
+        headers: { 'Accept': 'application/geo+json' }
+      });
+      if (!r.ok) throw new Error('NWS points lookup failed: ' + r.status);
+      const j = await r.json();
+      _grid = {
+        office: j.properties.gridId,
+        x: j.properties.gridX,
+        y: j.properties.gridY,
+      };
+      return _grid;
+    }
+
+    function parseDuration(d) {
+      const m = /PT(\d+)H/.exec(d || '');
+      return m ? parseInt(m[1], 10) : 1;
+    }
+
+    async function getHourlyPrecipForecast() {
+      const g = await getGridpoint();
+      const url = `https://api.weather.gov/gridpoints/${g.office}/${g.x},${g.y}`;
+      const r = await fetch(url, { headers: { 'Accept': 'application/geo+json' } });
+      if (!r.ok) throw new Error('NWS gridpoint failed: ' + r.status);
+      const j = await r.json();
+      _gridData = j;  // cache for wind extraction below
+
+      const qpf = (j.properties.quantitativePrecipitation || {}).values || [];
+      const out = [];
+      const now = new Date();
+      const horizon = new Date(now.getTime() + CONFIG.hoursAhead * 3600 * 1000);
+
+      for (const v of qpf) {
+        const [iso, dur] = v.validTime.split('/');
+        const start = new Date(iso);
+        const hours = parseDuration(dur);
+        const ratePerHour = (v.value || 0) / hours / MM_PER_INCH;
+        for (let h = 0; h < hours; h++) {
+          const t = new Date(start.getTime() + h * 3600 * 1000);
+          if (t < now || t > horizon) continue;
+          out.push({ time: t, hourlyRate: ratePerHour, periodHours: hours });
+        }
+      }
+      out.sort((a, b) => a.time - b.time);
+      return out;
+    }
+
+    // ── Wind forecast (reuses cached NWS gridpoint response) ──
+    // windSpeed values arrive in km/h; windDirection in degrees (meteorological: where wind blows FROM)
+    let _gridData = null;
+
+    function extractTimeSeries(values, hoursAhead) {
+      const out = [];
+      const now = new Date();
+      const horizon = new Date(now.getTime() + hoursAhead * 3600 * 1000);
+      for (const v of values || []) {
+        const [iso, dur] = v.validTime.split('/');
+        const start = new Date(iso);
+        const hours = parseDuration(dur);
+        for (let h = 0; h < hours; h++) {
+          const t = new Date(start.getTime() + h * 3600 * 1000);
+          if (t < now || t > horizon) continue;
+          out.push({ time: t, value: v.value });
+        }
+      }
+      out.sort((a, b) => a.time - b.time);
+      return out;
+    }
+
+    function getWindData() {
+      if (!_gridData) return null;
+      const props = _gridData.properties;
+      const speedKmh = extractTimeSeries(props.windSpeed?.values, 24);
+      const dirDeg   = extractTimeSeries(props.windDirection?.values, 24);
+      if (!speedKmh.length || !dirDeg.length) return null;
+
+      // Convert km/h → mph
+      const KMH_TO_MPH = 0.621371;
+      const speedMph = speedKmh.map(s => ({ time: s.time, value: s.value * KMH_TO_MPH }));
+
+      // Now (first hour) values
+      const nowSpeed = speedMph[0].value;
+      const nowDir = dirDeg[0].value;
+      // Peak in next 24h
+      const peakSpeed = Math.max(...speedMph.map(s => s.value));
+      // Average direction in next 12h, weighted by speed (vector mean)
+      let sumX = 0, sumY = 0, sumW = 0;
+      for (let i = 0; i < Math.min(12, speedMph.length, dirDeg.length); i++) {
+        const w = speedMph[i].value;
+        const rad = dirDeg[i].value * Math.PI / 180;
+        sumX += w * Math.sin(rad);
+        sumY += w * Math.cos(rad);
+        sumW += w;
+      }
+      const avgDir = sumW > 0
+        ? ((Math.atan2(sumX, sumY) * 180 / Math.PI) + 360) % 360
+        : nowDir;
+
+      return { nowSpeed, nowDir, peakSpeed, avgDir, speedSeries: speedMph, dirSeries: dirDeg };
+    }
+
+    // Compass label from degrees (meteorological FROM direction)
+    function compassLabel(deg) {
+      const dirs = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+      return dirs[Math.round(((deg % 360) / 22.5)) % 16];
+    }
+
+    // Determine onshore-ness. Returns { score: -1..1, label, advice }
+    // score = +1 fully onshore (pushes water inland), -1 fully offshore, 0 parallel/calm
+    // CONFIG.coastBearing = degrees (compass) pointing FROM coast TO inland (the onshore-push direction)
+    // For NJ/NY metro coast (default), inland is roughly 270° (west). Wind FROM east (90°) is onshore.
+    function classifyOnshore(windDirFrom, coastBearing) {
+      // Wind direction TO = (FROM + 180) % 360
+      const windTo = (windDirFrom + 180) % 360;
+      // Angular distance between wind-to direction and coast-bearing
+      let diff = Math.abs(windTo - coastBearing);
+      if (diff > 180) diff = 360 - diff;
+      // diff=0 → fully aligned (onshore push); diff=180 → fully opposite (offshore)
+      // Map 0→+1, 90→0, 180→−1
+      return Math.cos(diff * Math.PI / 180);
+    }
+
+    function renderWind() {
+      const sec = document.getElementById('windSection');
+      const w = getWindData();
+      if (!w) { sec.hidden = true; return; }
+      sec.hidden = false;
+
+      const dirLabel = compassLabel(w.nowDir);
+      const onshore = classifyOnshore(w.nowDir, CONFIG.coastBearing);
+
+      // Speed strength
+      let strength;
+      if (w.nowSpeed < 8) strength = 'calm';
+      else if (w.nowSpeed < 18) strength = 'breezy';
+      else if (w.nowSpeed < 30) strength = 'windy';
+      else strength = 'strong';
+
+      // Onshore classification
+      let onshoreLabel, onshoreClass, advice;
+      if (strength === 'calm') {
+        onshoreLabel = 'Calm';
+        onshoreClass = 'neutral';
+        advice = 'Light winds — no meaningful effect on coastal water levels or drainage.';
+      } else if (onshore > 0.5) {
+        onshoreLabel = 'Onshore';
+        onshoreClass = strength === 'strong' || strength === 'windy' ? 'bad' : 'warn';
+        advice = strength === 'strong'
+          ? 'Strong onshore wind — actively pushes water against the coast and into bays/rivers, raising tide levels above prediction. Compounds coastal flood risk.'
+          : strength === 'windy'
+          ? 'Onshore wind — adds a few inches of water push to whatever the tide is doing. Worth monitoring during high-tide windows.'
+          : 'Mild onshore breeze — minor effect, won\'t change much on its own.';
+      } else if (onshore < -0.5) {
+        onshoreLabel = 'Offshore';
+        onshoreClass = 'good';
+        advice = 'Offshore wind — pushes water away from the coast. Mildly helpful for drainage; coastal tides may run slightly below prediction.';
+      } else {
+        onshoreLabel = 'Parallel';
+        onshoreClass = 'neutral';
+        advice = 'Wind running parallel to the coast — minimal effect on water push either way.';
+      }
+
+      // Arrow rotation: arrow points in the direction wind is BLOWING TO (i.e., FROM + 180)
+      const arrowRot = (w.nowDir + 180) % 360;
+
+      sec.innerHTML = `
+        <h2>
+          Wind &amp; coastal push
+          <span class="wind-pill ${onshoreClass}">${onshoreLabel}</span>
+        </h2>
+        <p class="sub">Live wind from NWS gridpoint forecast. "Onshore" wind pushes ocean water inland and can raise tide levels above prediction.</p>
+        <div class="wind-grid">
+          <div class="wind-arrow-wrap">
+            <svg viewBox="0 0 80 80" class="wind-arrow" style="transform: rotate(${arrowRot}deg)" aria-label="Wind direction arrow">
+              <defs>
+                <linearGradient id="windArrowGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#60a5fa" />
+                  <stop offset="100%" stop-color="#38bdf8" />
+                </linearGradient>
+              </defs>
+              <path d="M40 8 L52 32 L44 32 L44 68 L36 68 L36 32 L28 32 Z" fill="url(#windArrowGrad)" stroke="#1e40af" stroke-width="1"/>
+            </svg>
+            <div class="wind-from">from ${dirLabel}</div>
+          </div>
+          <div class="wind-stats">
+            <div class="wind-stat">
+              <div class="k">Now</div>
+              <div class="v">${w.nowSpeed.toFixed(0)} <span class="u">mph</span></div>
+            </div>
+            <div class="wind-stat">
+              <div class="k">Peak 24h</div>
+              <div class="v">${w.peakSpeed.toFixed(0)} <span class="u">mph</span></div>
+            </div>
+            <div class="wind-stat">
+              <div class="k">Direction</div>
+              <div class="v">${dirLabel} <span class="u">${w.nowDir.toFixed(0)}°</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="wind-advice ${onshoreClass}">${advice}</div>
+      `;
+    }
+
+    // ── Forecast Skill Scoreboard ──
+    // Each refresh: snapshot the current 24h forecast to localStorage, keyed by location.
+    // For any old snapshot whose 24h window has now passed, score it against the actual
+    // observed rainfall (Open-Meteo past data we already fetch for antecedent rainfall).
+    // Show MAE, bias, hit rate over the last N verified snapshots.
+    const SKILL_KEY_PREFIX = 'flood-tracker:skill:';
+    const SKILL_MAX_SNAPSHOTS = 60;     // keep last ~60 snapshots = ~15 days at 1 snapshot per ~6h
+    const SKILL_TOLERANCE = 0.05;       // in/hr — within this counts as "hit"
+    const SKILL_NEAR = 0.15;            // in/hr — within this counts as "near"
+    const SKILL_MISS = 0.40;            // in/hr — beyond this is "bust"
+
+    function skillStorageKey() {
+      // Round lat/lon to 2 decimals so per-location history is stable
+      const lat = Number(CONFIG.lat).toFixed(2);
+      const lon = Number(CONFIG.lon).toFixed(2);
+      return `${SKILL_KEY_PREFIX}${lat},${lon}`;
+    }
+
+    function loadSnapshots() {
+      try {
+        const raw = localStorage.getItem(skillStorageKey());
+        if (!raw) return [];
+        const arr = JSON.parse(raw);
+        return Array.isArray(arr) ? arr : [];
+      } catch { return []; }
+    }
+
+    function saveSnapshots(arr) {
+      try {
+        // Trim to most recent N
+        const trimmed = arr.slice(-SKILL_MAX_SNAPSHOTS);
+        localStorage.setItem(skillStorageKey(), JSON.stringify(trimmed));
+      } catch (e) { console.warn('Skill save failed:', e); }
+    }
+
+    // Take a snapshot of forecast, but only if at least 4h has passed since last snapshot
+    function maybeSnapshot(forecast) {
+      const snaps = loadSnapshots();
+      const last = snaps[snaps.length - 1];
+      const now = Date.now();
+      const MIN_GAP_MS = 4 * 3600 * 1000;
+      if (last && (now - last.ts) < MIN_GAP_MS) return snaps;
+
+      // Snapshot first 24h of forecast as predicted-hour pairs
+      const horizon = now + 24 * 3600 * 1000;
+      const fc = forecast
+        .filter(f => f.time.getTime() <= horizon)
+        .map(f => ({ t: f.time.getTime(), r: f.hourlyRate }));
+
+      snaps.push({ ts: now, fc, scored: false });
+      saveSnapshots(snaps);
+      return snaps;
+    }
+
+    // Match observed values to a snapshot's predicted hours, return {pairs, mae, bias, hits}
+    function scoreSnapshot(snap, observedHourly) {
+      // observedHourly = [{time: Date, in: number}] of past rainfall
+      // Build hour-rounded lookup of observed
+      const obsMap = new Map();
+      for (const o of observedHourly) {
+        const hourKey = Math.floor(o.time.getTime() / 3600000);
+        obsMap.set(hourKey, o.in);
+      }
+
+      const pairs = [];
+      for (const f of snap.fc) {
+        const hourKey = Math.floor(f.t / 3600000);
+        if (obsMap.has(hourKey)) {
+          pairs.push({ predicted: f.r, actual: obsMap.get(hourKey) });
+        }
+      }
+      if (pairs.length === 0) return null;
+
+      let sumAbsErr = 0, sumErr = 0, hits = 0, near = 0, miss = 0, bust = 0;
+      for (const p of pairs) {
+        const err = p.predicted - p.actual;
+        sumAbsErr += Math.abs(err);
+        sumErr += err;
+        const ae = Math.abs(err);
+        if (ae <= SKILL_TOLERANCE)      hits++;
+        else if (ae <= SKILL_NEAR)      near++;
+        else if (ae <= SKILL_MISS)      miss++;
+        else                            bust++;
+      }
+      return {
+        n: pairs.length,
+        mae: sumAbsErr / pairs.length,
+        bias: sumErr / pairs.length,    // positive = over-predicting, negative = under
+        hits, near, miss, bust,
+      };
+    }
+
+    // After 24h has passed for a snapshot, score it (once) using observed data
+    function rescoreSnapshots(snaps, observedHourly) {
+      const now = Date.now();
+      const RIPE_MS = 24 * 3600 * 1000;
+      let changed = false;
+      for (const s of snaps) {
+        if (s.scored) continue;
+        if ((now - s.ts) < RIPE_MS) continue;  // too fresh, observed data not yet covering full window
+        const result = scoreSnapshot(s, observedHourly);
+        if (result) {
+          s.score = result;
+          s.scored = true;
+          changed = true;
+        }
+      }
+      if (changed) saveSnapshots(snaps);
+      return snaps;
+    }
+
+    // Aggregate verdict across all scored snapshots
+    function aggregateSkill(snaps) {
+      const scored = snaps.filter(s => s.scored && s.score);
+      if (scored.length === 0) return null;
+      let totN = 0, totAbsErr = 0, totErr = 0;
+      let hits = 0, near = 0, miss = 0, bust = 0;
+      for (const s of scored) {
+        totN += s.score.n;
+        totAbsErr += s.score.mae * s.score.n;
+        totErr += s.score.bias * s.score.n;
+        hits += s.score.hits;
+        near += s.score.near;
+        miss += s.score.miss;
+        bust += s.score.bust;
+      }
+      if (totN === 0) return null;
+      return {
+        snapshots: scored.length,
+        hourPairs: totN,
+        mae: totAbsErr / totN,
+        bias: totErr / totN,
+        hitRate: hits / totN,
+        nearRate: near / totN,
+        missRate: miss / totN,
+        bustRate: bust / totN,
+        recent: scored.slice(-30),  // last 30 verified snapshots for the dot strip
+      };
+    }
+
+    function gradeFromMAE(mae) {
+      // MAE in inches/hr — typical NWS hourly QPF MAE for a region is ~0.05-0.15
+      if (mae <= 0.05) return { letter: 'A', cls: 'a', label: 'Excellent' };
+      if (mae <= 0.10) return { letter: 'B', cls: 'b', label: 'Good' };
+      if (mae <= 0.20) return { letter: 'C', cls: 'c', label: 'Fair' };
+      return                { letter: 'D', cls: 'd', label: 'Rough' };
+    }
+
+    function classifySnapshotDot(s) {
+      const sc = s.score;
+      if (!sc) return 'miss';
+      const total = sc.n;
+      // Use the dominant outcome
+      if (sc.bust / total > 0.30) return 'bust';
+      if (sc.miss / total > 0.30) return 'miss';
+      if (sc.near / total > 0.30) return 'near';
+      return 'hit';
+    }
+
+    function renderSkill(forecast, antecedent) {
+      const sec = document.getElementById('skillSection');
+      let snaps = loadSnapshots();
+      // Snapshot current forecast (rate-limited to every 4h)
+      snaps = maybeSnapshot(forecast);
+      // Re-score any ripe snapshots using observed data
+      if (antecedent && antecedent.hourly && antecedent.hourly.length) {
+        snaps = rescoreSnapshots(snaps, antecedent.hourly);
+      }
+
+      const agg = aggregateSkill(snaps);
+      sec.hidden = false;
+
+      // Header
+      let headerPill = '';
+      if (agg) {
+        const grade = gradeFromMAE(agg.mae);
+        headerPill = `<span class="skill-grade ${grade.cls}">${grade.letter} · ${grade.label}</span>`;
+      } else {
+        headerPill = `<span class="skill-grade">building…</span>`;
+      }
+
+      // Empty state — not enough history yet
+      if (!agg || agg.hourPairs < 6) {
+        const haveSnaps = snaps.length;
+        const ripeIn = snaps.length > 0
+          ? Math.max(0, Math.ceil((snaps[snaps.length - 1].ts + 24 * 3600 * 1000 - Date.now()) / 3600000))
+          : 24;
+        sec.innerHTML = `
+          <h2>Forecast skill ${headerPill}</h2>
+          <p class="sub">Tracks how well the rainfall forecast matches what actually fell in this exact location, scored hour-by-hour. Builds local trust over time.</p>
+          <div class="skill-empty">
+            <strong>Building scoreboard…</strong><br>
+            ${haveSnaps === 0
+              ? `Just took the first forecast snapshot. The first verified score will appear in about 24 hours, once we can compare it to observed rainfall.`
+              : `${haveSnaps} forecast snapshot${haveSnaps === 1 ? '' : 's'} captured. First score arrives in ~${ripeIn}h once observed data covers the prediction window.`}
+            <br><br>
+            <span style="color:var(--text-muted); font-size:0.82rem">Snapshots are stored locally in your browser, keyed by location. Visit this page periodically to grow the dataset.</span>
+          </div>
+        `;
+        return;
+      }
+
+      // Build dot strip for recent verifications
+      const dots = agg.recent.map(s => {
+        const cls = classifySnapshotDot(s);
+        const date = new Date(s.ts).toLocaleDateString([], { month: 'short', day: 'numeric' });
+        const time = new Date(s.ts).toLocaleTimeString([], { hour: 'numeric' });
+        return `<span class="dot ${cls}" title="${date} ${time} · MAE ${s.score.mae.toFixed(3)}″/hr · ${s.score.n} hours scored"></span>`;
+      }).join('');
+
+      // Bias label
+      const biasIn = agg.bias.toFixed(3);
+      const biasLabel = Math.abs(agg.bias) < 0.01
+        ? 'neutral'
+        : agg.bias > 0
+        ? `over by ${(agg.bias * 100).toFixed(1)}″/100h`
+        : `under by ${(Math.abs(agg.bias) * 100).toFixed(1)}″/100h`;
+
+      // Interpretation
+      let interp;
+      const grade = gradeFromMAE(agg.mae);
+      if (grade.cls === 'a' || grade.cls === 'b') {
+        interp = `Forecast is reliable for this location. ${(agg.hitRate * 100).toFixed(0)}% of forecast hours were within ±${SKILL_TOLERANCE}″/hr of observed.`;
+      } else if (grade.cls === 'c') {
+        interp = `Forecast is roughly directionally right but errors of ${agg.mae.toFixed(2)}″/hr are common. Use the threat level as a guide, not a precise prediction.`;
+      } else {
+        interp = `Forecast struggles at this location — average error of ${agg.mae.toFixed(2)}″/hr. Treat numerical predictions skeptically; lean on the threat level + radar.`;
+      }
+      if (Math.abs(agg.bias) > 0.03) {
+        interp += ` ${agg.bias > 0
+          ? `Tends to <strong>over-predict</strong> — actual rain is usually lighter than forecast.`
+          : `Tends to <strong>under-predict</strong> — actual rain is usually heavier than forecast.`}`;
+      }
+
+      sec.innerHTML = `
+        <h2>Forecast skill ${headerPill}</h2>
+        <p class="sub">How well the rainfall forecast has matched observed rain at this location, hour by hour. Updates locally in your browser.</p>
+        <div class="skill-stats">
+          <div class="skill-stat">
+            <div class="k">Avg error</div>
+            <div class="v">${agg.mae.toFixed(3)} <span class="u">″/hr</span></div>
+            <div class="hint">Lower is better. Typical hourly QPF MAE is 0.05–0.15.</div>
+          </div>
+          <div class="skill-stat">
+            <div class="k">Bias</div>
+            <div class="v">${biasIn >= 0 ? '+' : ''}${biasIn} <span class="u">″/hr</span></div>
+            <div class="hint">${biasLabel}</div>
+          </div>
+          <div class="skill-stat">
+            <div class="k">Hit rate</div>
+            <div class="v">${(agg.hitRate * 100).toFixed(0)}<span class="u">%</span></div>
+            <div class="hint">Hours within ±${SKILL_TOLERANCE}″/hr of observed (${agg.hourPairs} hours scored across ${agg.snapshots} snapshots).</div>
+          </div>
+        </div>
+        <div class="skill-history">
+          <span class="label">recent ${agg.recent.length}</span>
+          ${dots}
+        </div>
+        <div class="skill-interp">${interp}</div>
+        <details style="margin-top: 0.85rem">
+          <summary style="cursor:pointer; font-size:0.82rem; color:var(--text-muted); font-weight:500">How scoring works</summary>
+          <div style="margin-top:0.6rem; font-size:0.82rem; color:var(--text-muted); line-height:1.55">
+            Every ~4 hours, the tracker snapshots the next 24 hours of NWS rainfall forecast to your browser's local storage. Once 24h have passed, it compares each predicted hour against the observed rainfall from <a href="https://open-meteo.com/" target="_blank" rel="noopener" style="color:#60a5fa">Open-Meteo</a> and computes:
+            <ul style="margin:0.5rem 0 0; padding-left:1.2rem">
+              <li><strong>Avg error (MAE)</strong> — average absolute difference between predicted and observed inches/hour.</li>
+              <li><strong>Bias</strong> — average signed error. Positive = over-predicting, negative = under-predicting.</li>
+              <li><strong>Hit rate</strong> — % of hours where prediction was within ±${SKILL_TOLERANCE}″/hr of observed.</li>
+            </ul>
+            Dots colored: <span style="color:#22c55e">■</span> hit · <span style="color:#84cc16">■</span> near · <span style="color:#f59e0b">■</span> miss · <span style="color:#ef4444">■</span> bust. Last ${SKILL_MAX_SNAPSHOTS} snapshots retained; older ones drop off.
+          </div>
+        </details>
+      `;
+    }
+
+    function classifyThreat(forecast, sat) {
+      let peak = 0, peakAt = null, hoursOver = 0, total = 0;
+      for (const f of forecast) {
+        if (f.hourlyRate > peak) { peak = f.hourlyRate; peakAt = f.time; }
+        if (f.hourlyRate >= CONFIG.threshold) hoursOver++;
+        total += f.hourlyRate;
+      }
+
+      const windows = [];
+      let cur = null;
+      for (const f of forecast) {
+        if (f.hourlyRate >= CONFIG.threshold) {
+          if (!cur) cur = { start: f.time, end: f.time, peak: f.hourlyRate, hours: 1 };
+          else {
+            cur.end = f.time;
+            cur.peak = Math.max(cur.peak, f.hourlyRate);
+            cur.hours++;
+          }
+        } else if (cur) { windows.push(cur); cur = null; }
+      }
+      if (cur) windows.push(cur);
+
+      // Effective threshold drops when ground is already saturated.
+      // saturated   → 80% of normal (small bump)
+      // waterlogged → 65% of normal (significant bump)
+      const satMult = sat && sat.level === 'waterlogged' ? 0.65
+                    : sat && sat.level === 'saturated'   ? 0.80
+                    : 1.0;
+      const effFlood = CONFIG.threshold * satMult;
+      const effWatch = CONFIG.watch * satMult;
+
+      let level = 'safe', label = 'ALL CLEAR';
+      let detail = `No rainfall above the <strong>${CONFIG.threshold.toFixed(2)}″/hr</strong> flood threshold expected in the next 48 hours. Peak forecast rate is <strong>${peak.toFixed(2)}″/hr</strong>.`;
+
+      if (peak >= effFlood * 1.875) {
+        level = 'critical'; label = '⚠ FLOOD WARNING';
+        detail = `<strong>Peak rate of ${peak.toFixed(2)}″/hr</strong> forecast — well above the ${CONFIG.threshold.toFixed(2)}″/hr threshold. Take protective action now.`;
+      } else if (peak >= effFlood) {
+        level = 'warn'; label = '⚠ FLOOD RISK';
+        detail = `Forecast peak of <strong>${peak.toFixed(2)}″/hr</strong> meets or exceeds the ${CONFIG.threshold.toFixed(2)}″/hr threshold. Begin precautions.`;
+      } else if (peak >= effWatch) {
+        level = 'watch'; label = 'WATCH';
+        detail = `Heavy rain expected — peak <strong>${peak.toFixed(2)}″/hr</strong>. Below flood threshold but worth monitoring.`;
+      }
+
+      // Saturation-elevated cases: forecast is below normal flood threshold
+      // BUT ground is already saturated — bump up.
+      if (satMult < 1.0 && level !== 'safe' && peak >= effFlood && peak < CONFIG.threshold) {
+        detail = `<strong>${peak.toFixed(2)}″/hr</strong> forecast is below the normal ${CONFIG.threshold.toFixed(2)}″/hr threshold, but ground is already <strong>${sat.level}</strong> from recent rain — effective flood threshold drops to <strong>${effFlood.toFixed(2)}″/hr</strong>. Treat as flood risk.`;
+      } else if (satMult < 1.0 && level === 'safe' && peak >= effWatch && peak < CONFIG.watch) {
+        level = 'watch'; label = 'WATCH (saturated ground)';
+        detail = `Forecast is light, but ground is <strong>${sat.level}</strong> from ${sat.last72.toFixed(1)}″ of rain in the last 72h. Even a brief downpour could pond.`;
+      }
+
+      return { level, label, detail, peak, peakAt, hoursOver, total, windows, satMult, effFlood };
+    }
+
+    function fmtClock(d) {
+      if (!d) return '—';
+      return d.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+    }
+
+    function fmtWindow(w) {
+      const start = w.start.toLocaleString('en-US', { weekday: 'short', hour: 'numeric' });
+      const endSameDay = w.start.toDateString() === w.end.toDateString();
+      const end = endSameDay
+        ? w.end.toLocaleString('en-US', { hour: 'numeric' })
+        : w.end.toLocaleString('en-US', { weekday: 'short', hour: 'numeric' });
+      return `${start} – ${end}`;
+    }
+
+    function setStatus(threat) {
+      const pill = document.getElementById('threatPill');
+      const det = document.getElementById('threatDetail');
+      pill.className = 'status-pill ' + threat.level;
+      pill.innerHTML = `<span>${threat.label}</span>`;
+
+      let windowHtml = '';
+      if (threat.windows && threat.windows.length) {
+        const parts = threat.windows.map(w =>
+          `<strong>${fmtWindow(w)}</strong> · peak ${w.peak.toFixed(2)}″/hr · ${w.hours}h over threshold`
+        );
+        windowHtml = `<div class="window-strip">⏱ ${parts.join(' &nbsp;·&nbsp; ')}</div>`;
+      }
+      det.innerHTML = threat.detail + windowHtml;
+
+      document.getElementById('mPeak').textContent = threat.peak.toFixed(2) + '″';
+      document.getElementById('mPeakWhen').textContent = threat.peakAt
+        ? 'peak ' + fmtClock(threat.peakAt) : 'in/hr · 48h';
+      document.getElementById('mHours').textContent = threat.hoursOver;
+      document.getElementById('mTotal').textContent = threat.total.toFixed(1) + '″';
+    }
+
+    // ── Chart ──
+    function drawChart(forecast) {
+      const c = document.getElementById('chart');
+      const ctx = c.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      const W = c.clientWidth, H = c.clientHeight;
+      c.width = W * dpr; c.height = H * dpr;
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, W, H);
+
+      const padL = 50, padR = 14, padT = 18, padB = 36;
+      const innerW = W - padL - padR;
+      const innerH = H - padT - padB;
+
+      const peak = Math.max(1.0, ...forecast.map(f => f.hourlyRate), CONFIG.threshold + 0.3);
+      const yMax = Math.ceil(peak * 2) / 2 + 0.5;
+      const yToPx = v => padT + innerH - (v / yMax) * innerH;
+
+      const n = forecast.length;
+      const barW = n > 0 ? innerW / n : 0;
+
+      // Y-axis grid
+      ctx.strokeStyle = '#1f2737';
+      ctx.fillStyle = '#5b6479';
+      ctx.font = '11px JetBrains Mono, monospace';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      const steps = 5;
+      for (let i = 0; i <= steps; i++) {
+        const v = (yMax / steps) * i;
+        const y = yToPx(v);
+        ctx.beginPath();
+        ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+        ctx.fillText(v.toFixed(1) + '″', padL - 6, y);
+      }
+
+      // Threshold lines
+      const drawThresh = (val, color, lbl) => {
+        if (val > yMax) return;
+        ctx.strokeStyle = color;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        const y = yToPx(val);
+        ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = color;
+        ctx.textAlign = 'left';
+        ctx.fillText(lbl, padL + 4, y - 8);
+      };
+      drawThresh(CONFIG.watch,    '#f59e0b', `${CONFIG.watch.toFixed(2)}″/hr watch`);
+      drawThresh(CONFIG.threshold,'#ef4444', `${CONFIG.threshold.toFixed(2)}″/hr flood`);
+
+      // Bars
+      forecast.forEach((f, i) => {
+        const x = padL + i * barW;
+        const y = yToPx(f.hourlyRate);
+        const h = padT + innerH - y;
+        let col = '#38bdf8';
+        if (f.hourlyRate >= CONFIG.threshold) col = '#ef4444';
+        else if (f.hourlyRate >= CONFIG.watch) col = '#f59e0b';
+        ctx.fillStyle = col;
+        ctx.fillRect(x + 1, y, Math.max(1, barW - 2), h);
+      });
+
+      // X-axis labels — adaptive density to prevent overlap on mobile
+      ctx.fillStyle = '#5b6479';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      let stepH, useWeekday;
+      if (W < 420)      { stepH = 12; useWeekday = false; }
+      else if (W < 620) { stepH = 12; useWeekday = true;  }
+      else if (W < 820) { stepH = 6;  useWeekday = false; }
+      else              { stepH = 6;  useWeekday = true;  }
+      const fmt = useWeekday
+        ? { weekday: 'short', hour: 'numeric' }
+        : { hour: 'numeric' };
+      const minGap = useWeekday ? 56 : 38;
+      let lastDrawnX = -Infinity;
+      forecast.forEach((f, i) => {
+        if (f.time.getHours() % stepH !== 0) return;
+        const x = padL + i * barW + barW / 2;
+        if (x - lastDrawnX < minGap) return;
+        const lbl = f.time.toLocaleString('en-US', fmt);
+        ctx.fillText(lbl, x, padT + innerH + 8);
+        lastDrawnX = x;
+      });
+    }
+
+    // ── Radar Nowcast (RainViewer, free, no key) ──
+    // API: https://api.rainviewer.com/public/weather-maps.json
+    //   Returns frames for past ~2h (radar) + ~30min nowcast, with paths and a host.
+    // Tile URL pattern: {host}{path}/256/{z}/{x}/{y}/{color}/{options}.png
+    //   color=2 = "Universal Blue" green→yellow→red palette
+    //   options=1_1 = smooth + snow
+    const RADAR = {
+      map: null,
+      baseLayer: null,
+      frames: [],         // [{time:Date, path, kind:'past'|'nowcast'}]
+      tileLayers: {},     // path -> L.TileLayer (cached)
+      currentIndex: 0,
+      playing: false,
+      timer: null,
+      host: 'https://tilecache.rainviewer.com',
+    };
+
+    async function initRadar() {
+      const sec = document.getElementById('radarSection');
+      const mapEl = document.getElementById('radarMap');
+      const pill = document.getElementById('radarPill');
+
+      if (typeof L === 'undefined') {
+        // Leaflet failed to load — hide section gracefully
+        mapEl.outerHTML = `<div class="radar-error">Map library failed to load. Radar unavailable. Check network or try refresh.</div>`;
+        pill.textContent = 'unavailable';
+        return;
+      }
+
+      // Init map centered on configured location
+      RADAR.map = L.map(mapEl, {
+        center: [CONFIG.lat, CONFIG.lon],
+        zoom: 9,
+        minZoom: 4,
+        maxZoom: 12,
+        zoomControl: true,
+        attributionControl: true,
+      });
+
+      // Muted basemap — readable land/water/roads but not blinding (CartoDB Voyager, free, no key)
+      RADAR.baseLayer = L.tileLayer(
+        'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+        {
+          attribution: '© <a href="https://www.openstreetmap.org/copyright">OSM</a> · © <a href="https://carto.com/attributions">CARTO</a>',
+          subdomains: 'abcd',
+          maxZoom: 19,
+        }
+      ).addTo(RADAR.map);
+
+      // Marker for the configured location
+      const icon = L.divIcon({
+        className: 'radar-pin',
+        html: `<div style="width:14px;height:14px;border-radius:50%;background:#ef4444;border:2px solid #fff;box-shadow:0 0 0 3px rgba(239,68,68,0.35);"></div>`,
+        iconSize: [14, 14],
+        iconAnchor: [7, 7],
+      });
+      L.marker([CONFIG.lat, CONFIG.lon], { icon }).addTo(RADAR.map)
+        .bindTooltip(CONFIG.label, { permanent: false, direction: 'top', offset: [0, -8] });
+
+      await loadRadarFrames();
+    }
+
+    async function loadRadarFrames() {
+      const pill = document.getElementById('radarPill');
+      try {
+        const r = await fetch('https://api.rainviewer.com/public/weather-maps.json');
+        if (!r.ok) throw new Error('RainViewer API ' + r.status);
+        const j = await r.json();
+
+        RADAR.host = j.host || RADAR.host;
+        const past = (j.radar?.past || []).map(f => ({
+          time: new Date(f.time * 1000),
+          path: f.path,
+          kind: 'past',
+        }));
+        const nowcast = (j.radar?.nowcast || []).map(f => ({
+          time: new Date(f.time * 1000),
+          path: f.path,
+          kind: 'nowcast',
+        }));
+        RADAR.frames = [...past, ...nowcast];
+
+        if (RADAR.frames.length === 0) {
+          pill.textContent = 'no data';
+          return;
+        }
+
+        // Default to most recent observed frame (last past frame)
+        RADAR.currentIndex = Math.max(0, past.length - 1);
+
+        // Wire scrub
+        const scrub = document.getElementById('radarScrub');
+        scrub.max = String(RADAR.frames.length - 1);
+        scrub.value = String(RADAR.currentIndex);
+        scrub.addEventListener('input', () => {
+          stopRadarPlayback();
+          showRadarFrame(parseInt(scrub.value, 10));
+        });
+
+        // Wire play button
+        const playBtn = document.getElementById('radarPlayBtn');
+        playBtn.addEventListener('click', () => {
+          if (RADAR.playing) stopRadarPlayback();
+          else startRadarPlayback();
+        });
+
+        showRadarFrame(RADAR.currentIndex);
+      } catch (e) {
+        console.warn('Radar load failed:', e);
+        pill.textContent = 'offline';
+        document.getElementById('radarMap').innerHTML =
+          `<div class="radar-error" style="margin:1rem">Could not load radar data. RainViewer service may be temporarily unavailable.</div>`;
+      }
+    }
+
+    function getRadarTileLayer(frame) {
+      if (RADAR.tileLayers[frame.path]) return RADAR.tileLayers[frame.path];
+      const url = `${RADAR.host}${frame.path}/256/{z}/{x}/{y}/2/1_1.png`;
+      const layer = L.tileLayer(url, {
+        opacity: 0.0,           // start hidden, fade in
+        zIndex: 10,
+        attribution: 'Radar © <a href="https://www.rainviewer.com/">RainViewer</a>',
+        tileSize: 256,
+        crossOrigin: true,      // needed so canvas sampling for "all clear" detection isn't tainted
+        maxNativeZoom: 8,       // RainViewer publishes tiles up to ~z8; scale up beyond that
+        maxZoom: 18,            // allow user to keep zooming basemap; radar will pixelate gracefully
+        minZoom: 0,
+        errorTileUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', // 1px transparent
+      });
+      RADAR.tileLayers[frame.path] = layer;
+      return layer;
+    }
+
+    function showRadarFrame(index) {
+      if (!RADAR.frames.length) return;
+      index = Math.max(0, Math.min(RADAR.frames.length - 1, index));
+      RADAR.currentIndex = index;
+      const frame = RADAR.frames[index];
+
+      // Add new layer (preload), fade out old, fade in new
+      const newLayer = getRadarTileLayer(frame);
+      if (!RADAR.map.hasLayer(newLayer)) newLayer.addTo(RADAR.map);
+
+      // Hide all other radar layers
+      Object.values(RADAR.tileLayers).forEach(l => {
+        if (l !== newLayer) l.setOpacity(0);
+      });
+      newLayer.setOpacity(0.75);
+
+      // Update UI
+      document.getElementById('radarScrub').value = String(index);
+      const timeEl = document.getElementById('radarTime');
+      const labelEl = document.getElementById('radarTimeLabel');
+      const pill = document.getElementById('radarPill');
+
+      const t = frame.time;
+      const now = new Date();
+      const diffMin = Math.round((t - now) / 60000);
+      timeEl.textContent = t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+      if (frame.kind === 'nowcast') {
+        labelEl.textContent = `forecast · +${diffMin} min`;
+        pill.textContent = 'forecast';
+        pill.className = 'radar-pill future';
+      } else {
+        const ago = -diffMin;
+        labelEl.textContent = ago <= 1 ? 'live · now' : `observed · ${ago} min ago`;
+        pill.textContent = ago <= 5 ? 'live' : 'past';
+        pill.className = 'radar-pill ' + (ago <= 5 ? 'live' : '');
+      }
+    }
+
+    function startRadarPlayback() {
+      if (RADAR.playing || !RADAR.frames.length) return;
+      RADAR.playing = true;
+      document.getElementById('radarPlayBtn').textContent = '❚❚ Pause';
+      RADAR.timer = setInterval(() => {
+        let next = RADAR.currentIndex + 1;
+        if (next >= RADAR.frames.length) next = 0;  // loop
+        showRadarFrame(next);
+      }, 600);
+    }
+
+    function stopRadarPlayback() {
+      RADAR.playing = false;
+      if (RADAR.timer) { clearInterval(RADAR.timer); RADAR.timer = null; }
+      document.getElementById('radarPlayBtn').textContent = '▶ Play';
+    }
+
+    // ── Historical Match (default dataset = North Bergen Hudson Avenue, 2020-2025) ──
+    // Each event: { date, peak (in/hr), total24 (in), durationHrs, flooded (bool), what }
+    // Override at runtime with ?eventsUrl=https://...json pointing to an array of these.
+    const DEFAULT_EVENTS = [
+      { date: 'Jul 22, 2020', peak: 1.25, total24: 2.0, durationHrs: 3, flooded: true,
+        what: 'Summer thunderstorm complex. Several Hudson Avenue basements took on water; sewers backed up at intersection low points. NWS warning issued.' },
+      { date: 'Jul 8, 2021',  peak: 1.75, total24: 3.5, durationHrs: 5, flooded: true,
+        what: 'Tropical Storm Elsa remnants combined with thunderstorms. Multiple basements flooded; vehicles stranded in low spots. NWS warning issued.' },
+      { date: 'Aug 21, 2021', peak: 2.0,  total24: 4.5, durationHrs: 4, flooded: true,
+        what: 'Severe convective storms. Significant basement flooding along the corridor; emergency response required. NWS warning issued.' },
+      { date: 'Sep 1, 2021',  peak: 3.15, total24: 8.5, durationHrs: 6, flooded: true,
+        what: 'Hurricane Ida remnants — the worst documented event. Catastrophic basement flooding throughout the corridor. Multiple vehicles destroyed. NWS Flash Flood Emergency.' },
+      { date: 'Jul 18, 2023', peak: 1.0,  total24: 2.2, durationHrs: 3, flooded: true,
+        what: 'Slow-moving thunderstorms. Basement flooding reported on multiple Hudson Avenue blocks. NWS warning issued.' },
+      { date: 'Sep 29, 2023', peak: 1.4,  total24: 4.5, durationHrs: 8, flooded: true,
+        what: 'Coastal storm with persistent heavy rain. Widespread basement flooding; high tide compounded drainage failure. NWS warning issued.' },
+      { date: 'Aug 18, 2024', peak: 0.85, total24: 1.8, durationHrs: 3, flooded: true,
+        what: 'Localized severe thunderstorm. Just at threshold — basements still flooded in lowest-elevation properties. NWS warning issued.' },
+      // Calibration negative examples (storms that did NOT flood)
+      { date: 'Aug 4, 2020',  peak: 0.45, total24: 1.2, durationHrs: 2, flooded: false,
+        what: 'Brief afternoon thunderstorm. Below threshold — no flooding reported.' },
+      { date: 'Jun 12, 2022', peak: 0.6,  total24: 1.5, durationHrs: 3, flooded: false,
+        what: 'Moderate rain band. Sewers handled it without backup despite saturated antecedent ground.' },
+      { date: 'May 9, 2024',  peak: 0.7,  total24: 2.5, durationHrs: 5, flooded: false,
+        what: 'Long-duration soaker but never peaked. No basement flooding reported.' },
+    ];
+
+    let _eventsCache = null;
+    async function getEvents() {
+      if (_eventsCache) return _eventsCache;
+      if (CONFIG.eventsUrl) {
+        try {
+          const r = await fetch(CONFIG.eventsUrl);
+          if (r.ok) {
+            const j = await r.json();
+            if (Array.isArray(j) && j.length) {
+              _eventsCache = j;
+              return _eventsCache;
+            }
+          }
+        } catch (e) { console.warn('Events fetch failed, using defaults:', e); }
+      }
+      _eventsCache = DEFAULT_EVENTS;
+      return _eventsCache;
+    }
+
+    // Extract comparable features from current forecast
+    function extractForecastFeatures(forecast) {
+      let peak = 0, total = 0;
+      const minRate = CONFIG.watch * 0.4;
+      let curRun = 0, maxRun = 0;
+      for (const f of forecast) {
+        if (f.hourlyRate > peak) peak = f.hourlyRate;
+        total += f.hourlyRate;
+        if (f.hourlyRate >= minRate) { curRun++; if (curRun > maxRun) maxRun = curRun; }
+        else curRun = 0;
+      }
+      return { peak, total24: total, durationHrs: maxRun };
+    }
+
+    // Similarity: 1 - normalized euclidean distance over (peak, total, duration)
+    function similarityScore(F, event) {
+      const NORM_PEAK = 3.5, NORM_TOTAL = 10.0, NORM_DUR = 12;
+      const dPeak  = (F.peak        - event.peak)        / NORM_PEAK;
+      const dTotal = (F.total24     - event.total24)     / NORM_TOTAL;
+      const dDur   = (F.durationHrs - event.durationHrs) / NORM_DUR;
+      const dist = Math.sqrt(dPeak*dPeak + dTotal*dTotal + dDur*dDur);
+      return Math.max(0, 1 - dist);
+    }
+
+    // Translate a similarity score into plain language
+    function matchStrength(score) {
+      if (score >= 0.85) return { label: 'Strong match',   weight: 'strong' };
+      if (score >= 0.70) return { label: 'Moderate match', weight: 'moderate' };
+      if (score >= 0.55) return { label: 'Weak match',     weight: 'weak' };
+      return { label: 'Very weak match', weight: 'veryweak' };
+    }
+
+    // What does this match mean for today? One plain-English sentence per card.
+    function interpretMatch(strengthWeight, eventFlooded) {
+      if (strengthWeight === 'strong') {
+        return eventFlooded
+          ? "Today's forecast looks a lot like this day. If conditions hold, expect a similar outcome — flooding is likely."
+          : "Today's forecast looks a lot like this day. The system handled that storm without flooding, which is a good sign.";
+      }
+      if (strengthWeight === 'moderate') {
+        return eventFlooded
+          ? "Today's storm shares key features with this flood event. Worth taking precautions — outcome could rhyme."
+          : "Today's storm shares key features with this non-flood event. Suggests drainage may cope, but not a guarantee.";
+      }
+      // weak
+      return eventFlooded
+        ? "Loose resemblance to this flood event. Useful as context, not a prediction."
+        : "Loose resemblance to this non-flood event. Useful as context, not a prediction.";
+    }
+
+    function renderHistoricalMatch(forecast) {
+      const sec  = document.getElementById('matchSection');
+      const list = document.getElementById('matchList');
+      const pill = document.getElementById('matchSourcePill');
+
+      getEvents().then(events => {
+        if (!events || events.length === 0) { sec.hidden = true; return; }
+        sec.hidden = false;
+        pill.textContent = CONFIG.eventsUrl ? 'custom dataset' : 'default events';
+
+        const F = extractForecastFeatures(forecast);
+
+        if (F.peak < 0.05 && F.total24 < 0.1) {
+          list.innerHTML = `<div class="match-empty">
+            <strong>Nothing to match yet.</strong><br>
+            No meaningful rain in the next 48h, so there's no storm shape to compare against the historical record. This section will activate when rain is forecast.
+          </div>`;
+          return;
+        }
+
+        const scored = events.map(e => ({ ...e, score: similarityScore(F, e) }))
+                             .sort((a, b) => b.score - a.score);
+        const top = scored.filter(e => e.score >= 0.55).slice(0, 3);
+
+        // Top-of-section summary: what does today's forecast LOOK like overall?
+        const floodedTop = top.filter(e => e.flooded).length;
+        const nofloodTop = top.length - floodedTop;
+        let summaryHtml = '';
+        if (top.length > 0) {
+          let verdict;
+          if (floodedTop > 0 && nofloodTop === 0) {
+            verdict = `<strong style="color:var(--threat-flood)">Today's forecast resembles past storms that flooded.</strong> Take this seriously.`;
+          } else if (nofloodTop > 0 && floodedTop === 0) {
+            verdict = `<strong style="color:var(--threat-clear)">Today's forecast resembles past storms that did not flood.</strong> Drainage handled storms like this before.`;
+          } else {
+            verdict = `<strong style="color:var(--threat-watch)">Mixed signals.</strong> Today's forecast resembles both flood and non-flood events from the record — outcome is uncertain.`;
+          }
+          summaryHtml = `<div class="match-summary">
+            Forecast snapshot: peak <strong>${F.peak.toFixed(2)}″/hr</strong>, total <strong>${F.total24.toFixed(1)}″</strong> over <strong>${F.durationHrs}h</strong>.<br>
+            ${verdict}
+          </div>`;
+        }
+
+        if (top.length === 0) {
+          const closest = scored[0];
+          list.innerHTML = `<div class="match-empty">
+            <strong>No close historical match.</strong><br>
+            Today's forecast — peak <strong>${F.peak.toFixed(2)}″/hr</strong>, total <strong>${F.total24.toFixed(1)}″</strong>, duration <strong>${F.durationHrs}h</strong> — doesn't closely resemble any storm in the local record.
+            The closest comparison is <strong>${escapeHtml(closest.date)}</strong> at only <strong>${(closest.score*100).toFixed(0)}%</strong> similarity, which is too weak to draw conclusions from.
+          </div>`;
+          return;
+        }
+
+        list.innerHTML = summaryHtml + top.map(e => {
+          const cls = e.flooded ? 'flooded' : 'no-flood';
+          const outcomeLabel = e.flooded ? '⚠ Flooded that day' : '✓ Did not flood';
+          const sim = Math.round(e.score * 100);
+          const strength = matchStrength(e.score);
+          const interp = interpretMatch(strength.weight, e.flooded);
+          return `
+            <div class="match-card ${cls}">
+              <div class="head">
+                <span class="date">${escapeHtml(e.date)}</span>
+                <span class="similarity">${strength.label} · ${sim}%</span>
+                <span class="outcome ${cls}">${outcomeLabel}</span>
+              </div>
+              <div class="match-interp">${interp}</div>
+              <div class="stats">
+                <div class="stat"><div class="k">Peak</div><div class="v">${e.peak.toFixed(2)}″/hr</div></div>
+                <div class="stat"><div class="k">Total</div><div class="v">${e.total24.toFixed(1)}″</div></div>
+                <div class="stat"><div class="k">Duration</div><div class="v">${e.durationHrs}h</div></div>
+              </div>
+              <div class="what-happened"><strong>What happened ${escapeHtml(e.date)}:</strong> ${escapeHtml(e.what)}</div>
+            </div>
+          `;
+        }).join('');
+      }).catch(err => {
+        console.warn('Historical match render failed:', err);
+        sec.hidden = true;
+      });
+    }
+
+    // ── NWS Active Alerts ──
+    // https://api.weather.gov/alerts/active?point=lat,lon
+    // Filters to flood-/water-related events. Returns array of normalized alerts.
+    const FLOOD_EVENT_KEYWORDS = [
+      'flood', 'flash flood', 'coastal flood', 'storm surge',
+      'hurricane', 'tropical storm', 'tropical depression',
+      'severe thunderstorm', 'rip current', 'high surf',
+      'special weather statement', 'hydrologic'
+    ];
+
+    async function getActiveAlerts() {
+      const url = `https://api.weather.gov/alerts/active?point=${CONFIG.lat},${CONFIG.lon}`;
+      const r = await fetch(url, { headers: { 'Accept': 'application/geo+json' } });
+      if (!r.ok) throw new Error('NWS alerts failed: ' + r.status);
+      const j = await r.json();
+      const features = j.features || [];
+      const out = [];
+      for (const f of features) {
+        const p = f.properties || {};
+        const event = (p.event || '').toLowerCase();
+        const isFloodish = FLOOD_EVENT_KEYWORDS.some(k => event.includes(k));
+        if (!isFloodish) continue;
+        out.push({
+          id: f.id,
+          event: p.event,
+          severity: (p.severity || 'Unknown'),
+          urgency: p.urgency,
+          certainty: p.certainty,
+          headline: p.headline,
+          description: p.description,
+          instruction: p.instruction,
+          sender: p.senderName,
+          areaDesc: p.areaDesc,
+          onset: p.onset ? new Date(p.onset) : null,
+          expires: p.expires ? new Date(p.expires) : null,
+          ends: p.ends ? new Date(p.ends) : null,
+        });
+      }
+      // Sort: most severe first
+      const SEV = { Extreme: 0, Severe: 1, Moderate: 2, Minor: 3, Unknown: 4 };
+      out.sort((a, b) => (SEV[a.severity] ?? 9) - (SEV[b.severity] ?? 9));
+      return out;
+    }
+
+    function fmtAlertTime(d) {
+      if (!d) return '—';
+      return d.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    }
+
+    function renderAlerts(alerts) {
+      const wrap = document.getElementById('alertsWrap');
+      if (!alerts || alerts.length === 0) {
+        wrap.hidden = true;
+        wrap.innerHTML = '';
+        return;
+      }
+      wrap.hidden = false;
+      wrap.innerHTML = alerts.map(a => {
+        const sev = (a.severity || 'Unknown').toLowerCase();
+        const ends = a.ends || a.expires;
+        const meta = [
+          a.onset  ? `Active: ${fmtAlertTime(a.onset)}`   : null,
+          ends     ? `Until: ${fmtAlertTime(ends)}`        : null,
+          a.urgency,
+          a.certainty,
+        ].filter(Boolean).join(' · ');
+        const desc = (a.description || '').trim();
+        const instr = (a.instruction || '').trim();
+        return `
+          <div class="alert ${sev}">
+            <div class="head">
+              <span class="badge">${escapeHtml(a.severity)}</span>
+              <span class="title">${escapeHtml(a.event)}</span>
+              ${a.sender ? `<span class="sender">${escapeHtml(a.sender)}</span>` : ''}
+            </div>
+            ${meta ? `<div class="meta">${escapeHtml(meta)}</div>` : ''}
+            ${a.headline ? `<div class="body" style="margin-bottom:0.6rem">${escapeHtml(a.headline)}</div>` : ''}
+            ${instr ? `
+              <div class="instr">
+                <div class="instr-label">⚠ Instructions</div>
+                ${escapeHtml(instr)}
+              </div>
+            ` : ''}
+            ${desc ? `
+              <details style="margin-top:0.7rem">
+                <summary>Full alert text</summary>
+                <div class="body">${escapeHtml(desc)}</div>
+              </details>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // ── Antecedent rainfall (Open-Meteo, free, no key) ──
+    // Returns { last24, last48, last72, hourly: [{time, mm, in}] } in inches.
+    async function getAntecedentRainfall() {
+      const url = `https://api.open-meteo.com/v1/forecast` +
+        `?latitude=${CONFIG.lat}&longitude=${CONFIG.lon}` +
+        `&hourly=precipitation` +
+        `&past_days=3&forecast_days=0` +
+        `&timezone=auto&precipitation_unit=inch`;
+      const r = await fetch(url);
+      if (!r.ok) throw new Error('Open-Meteo failed: ' + r.status);
+      const j = await r.json();
+      const times = (j.hourly && j.hourly.time) || [];
+      const precs = (j.hourly && j.hourly.precipitation) || [];
+      const now = Date.now();
+      let last24 = 0, last48 = 0, last72 = 0;
+      const hourly = [];
+      for (let i = 0; i < times.length; i++) {
+        // Open-Meteo returns local-time strings without TZ; compare as local.
+        const t = new Date(times[i]).getTime();
+        const inches = +precs[i] || 0;
+        hourly.push({ time: new Date(t), in: inches });
+        const ageH = (now - t) / 3600000;
+        if (ageH < 0) continue;
+        if (ageH <= 24) last24 += inches;
+        if (ageH <= 48) last48 += inches;
+        if (ageH <= 72) last72 += inches;
+      }
+      return { last24, last48, last72, hourly };
+    }
+
+    // Classify ground condition. Thresholds tuned for typical urban combined-sewer
+    // catchments; loosely follows NOAA antecedent precipitation index conventions.
+    function classifySaturation(sat) {
+      if (!sat) return null;
+      const t = CONFIG.threshold;
+      // Scale by local flood threshold so this works in dry vs wet climates.
+      // Default flood threshold 0.8: dry=<0.5", moist=<1.5", saturated=<3.0", waterlogged=>=3.0"
+      const c24 = sat.last24, c72 = sat.last72;
+      let level, label, explain;
+      if (c72 < 0.5 * t) {
+        level = 'dry'; label = 'Dry';
+        explain = `Only <strong>${c72.toFixed(2)}″</strong> of rain in the last 72 hours. Ground has full absorption capacity and drainage is uncongested. New rainfall would need to reach the full <strong>${t.toFixed(2)}″/hr</strong> threshold to cause flooding.`;
+      } else if (c72 < 1.5 * t) {
+        level = 'moist'; label = 'Moist';
+        explain = `<strong>${c72.toFixed(2)}″</strong> of rain in the last 72 hours. Ground is damp but still absorbing. Drainage capacity remains close to normal — flood threshold of <strong>${t.toFixed(2)}″/hr</strong> still applies.`;
+      } else if (c72 < 3.0 * t) {
+        level = 'saturated'; label = 'Saturated';
+        explain = `<strong>${c72.toFixed(2)}″</strong> of rain in the last 72 hours has saturated the ground. New rain runs off faster than it absorbs. Effective flood threshold drops by ~20% to <strong>${(t * 0.8).toFixed(2)}″/hr</strong> — what would normally be a watch becomes a flood risk.`;
+      } else {
+        level = 'waterlogged'; label = 'Waterlogged';
+        explain = `<strong>${c72.toFixed(2)}″</strong> of rain in the last 72 hours. Ground is fully saturated and any new rain runs off directly. Effective flood threshold drops by ~35% to <strong>${(t * 0.65).toFixed(2)}″/hr</strong> — even moderate showers can pond or flood.`;
+      }
+      // Override if last 24h has been intense regardless of 72h
+      if (c24 >= 2.0 * t && level !== 'waterlogged') {
+        level = 'waterlogged'; label = 'Waterlogged';
+        explain = `<strong>${c24.toFixed(2)}″</strong> of rain in the last 24 hours alone. Drainage is already overwhelmed before any new rain arrives — effective flood threshold drops to <strong>${(t * 0.65).toFixed(2)}″/hr</strong>.`;
+      }
+      return { ...sat, level, label, explain };
+    }
+
+    function renderSaturation(sat) {
+      const sec = document.getElementById('satSection');
+      if (!sat) { sec.hidden = true; return; }
+      sec.hidden = false;
+      document.getElementById('sat24').textContent = sat.last24.toFixed(2) + '″';
+      document.getElementById('sat48').textContent = sat.last48.toFixed(2) + '″';
+      document.getElementById('sat72').textContent = sat.last72.toFixed(2) + '″';
+      const pill = document.getElementById('satPill');
+      pill.className = 'sat-pill ' + sat.level;
+      pill.textContent = sat.label;
+      const ex = document.getElementById('satExplain');
+      ex.className = 'sat-explain ' + sat.level;
+      ex.innerHTML = sat.explain;
+    }
+
+    // ── Tide (NOAA CO-OPS) ──
+    // API docs: https://api.tidesandcurrents.noaa.gov/api/prod/
+    // hilo = high/low predictions only. Datum MLLW. Time zone lst_ldt = local.
+    async function getTidePredictions() {
+      if (!CONFIG.tideStation) return null;
+      const url = `https://api.tidesandcurrents.noaa.gov/api/prod/datagetter` +
+        `?product=predictions&application=flood-tracker` +
+        `&begin_date=${fmtNoaaDate(new Date())}` +
+        `&range=${CONFIG.hoursAhead}` +
+        `&datum=MLLW&station=${encodeURIComponent(CONFIG.tideStation)}` +
+        `&time_zone=lst_ldt&units=english&interval=hilo&format=json`;
+      const r = await fetch(url);
+      if (!r.ok) throw new Error('NOAA tide fetch failed: ' + r.status);
+      const j = await r.json();
+      if (!j.predictions) return [];
+      // [{t: "2026-05-09 14:36", v: "4.32", type: "H"|"L"}]
+      return j.predictions.map(p => ({
+        time: parseNoaaLocalTime(p.t),
+        height: parseFloat(p.v),
+        kind: p.type === 'H' ? 'high' : 'low',
+      }));
+    }
+
+    function fmtNoaaDate(d) {
+      // YYYYMMDD HH:mm — but using begin_date=today as keyword also works
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return `${yyyy}${mm}${dd}`;
+    }
+    function parseNoaaLocalTime(s) {
+      // "2026-05-09 14:36" — interpret as local time
+      const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(s);
+      if (!m) return new Date(s);
+      return new Date(+m[1], +m[2]-1, +m[3], +m[4], +m[5]);
+    }
+
+    function fmtTideTime(d) {
+      return d.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+    }
+
+    function renderTides(tides, forecast) {
+      const sec = document.getElementById('tideSection');
+      const grid = document.getElementById('tideGrid');
+      const callout = document.getElementById('comboCallout');
+      const pill = document.getElementById('tideStationPill');
+
+      if (!tides || tides.length === 0) {
+        sec.hidden = true;
+        return;
+      }
+      sec.hidden = false;
+      pill.textContent = `station ${CONFIG.tideStation}`;
+
+      // Show next 4 events
+      const upcoming = tides.slice(0, 4);
+      grid.innerHTML = upcoming.map(t => `
+        <div class="tide-card ${t.kind}">
+          <div class="kind">${t.kind === 'high' ? '▲ High tide' : '▼ Low tide'}</div>
+          <div class="when">${fmtTideTime(t.time)}</div>
+          <div class="height">${t.height.toFixed(2)} ft MLLW</div>
+        </div>
+      `).join('');
+
+      // Combo risk: any rain hour ≥ watch threshold within ±2h of a high tide
+      const COMBO_WINDOW_MS = 2 * 3600 * 1000;
+      const highTides = tides.filter(t => t.kind === 'high');
+      const overlaps = [];
+      for (const f of forecast) {
+        if (f.hourlyRate < CONFIG.watch) continue;
+        for (const h of highTides) {
+          const dt = Math.abs(f.time - h.time);
+          if (dt <= COMBO_WINDOW_MS) {
+            overlaps.push({ rain: f, tide: h, hoursOff: dt / 3600000 });
+            break;
+          }
+        }
+      }
+
+      if (overlaps.length === 0) {
+        callout.className = 'combo-callout safe';
+        callout.innerHTML = `<span class="label">Combo risk</span><div>No forecast rainfall ≥ ${CONFIG.watch.toFixed(2)}″/hr coincides with a high tide in the next 48h. Drainage capacity should be available during any rain peaks.</div>`;
+        return;
+      }
+
+      // Worst combo = highest rain × closest to high tide
+      overlaps.sort((a, b) =>
+        (b.rain.hourlyRate - a.rain.hourlyRate) || (a.hoursOff - b.hoursOff)
+      );
+      const worst = overlaps[0];
+      const isFlood = worst.rain.hourlyRate >= CONFIG.threshold;
+      callout.className = 'combo-callout ' + (isFlood ? 'danger' : 'warn');
+      callout.innerHTML = `
+        <span class="label">⚠ Combo risk: rain × high tide</span>
+        <div>
+          <strong>${worst.rain.hourlyRate.toFixed(2)}″/hr</strong> rainfall is forecast for
+          <strong>${fmtTideTime(worst.rain.time)}</strong> —
+          within ${worst.hoursOff < 1 ? 'less than 1' : worst.hoursOff.toFixed(1)} hour${worst.hoursOff < 1 ? '' : 's'} of the
+          <strong>${worst.tide.height.toFixed(2)} ft</strong> high tide at
+          <strong>${fmtTideTime(worst.tide.time)}</strong>.
+          ${isFlood
+            ? 'Rain peak is at/above the flood threshold AND tide is high — sewers cannot drain. This is the documented backflow scenario.'
+            : 'Rain is below flood threshold but tide will reduce drainage capacity — monitor closely.'}
+          ${overlaps.length > 1 ? `<br><span style="opacity:0.75">+ ${overlaps.length - 1} more overlapping hour${overlaps.length > 2 ? 's' : ''} in window.</span>` : ''}
+        </div>
+      `;
+    }
+
+    // ── Refresh loop ──
+    async function refresh() {
+      try {
+        const [forecast, tides, satRaw, alerts] = await Promise.all([
+          getHourlyPrecipForecast(),
+          getTidePredictions().catch(err => { console.warn('Tide fetch failed:', err); return null; }),
+          getAntecedentRainfall().catch(err => { console.warn('Antecedent fetch failed:', err); return null; }),
+          getActiveAlerts().catch(err => { console.warn('Alerts fetch failed:', err); return []; }),
+        ]);
+        if (forecast.length === 0) {
+          document.getElementById('threatPill').innerHTML = '<span>NO DATA</span>';
+          return;
+        }
+        const sat = classifySaturation(satRaw);
+        const threat = classifyThreat(forecast, sat);
+        renderAlerts(alerts);
+        setStatus(threat);
+        drawChart(forecast);
+        renderSaturation(sat);
+        renderHistoricalMatch(forecast);
+        renderTides(tides, forecast);
+        renderWind();
+        renderSkill(forecast, satRaw);
+        window._lastForecast = forecast;
+        window._lastCheckedAt = new Date();
+        document.getElementById('lastUpdated').textContent =
+          window._lastCheckedAt.toLocaleString('en-US', { hour: 'numeric', minute: '2-digit', month: 'short', day: 'numeric' });
+        updateLastCheckLabel();
+      } catch (e) {
+        console.error(e);
+        const pill = document.getElementById('lastCheck');
+        const txt  = document.getElementById('lastCheckText');
+        if (pill) pill.classList.add('stale');
+        if (txt)  txt.textContent = 'NWS unreachable — retrying';
+        document.getElementById('threatPill').innerHTML = '<span>OFFLINE</span>';
+        document.getElementById('threatDetail').innerHTML =
+          `Could not reach NWS API. Visit <a href="https://forecast.weather.gov/MapClick.php?lat=${CONFIG.lat}&lon=${CONFIG.lon}" target="_blank" style="color:var(--accent)">forecast.weather.gov</a> directly.`;
+      }
+    }
+
+    function updateLastCheckLabel() {
+      const el = document.getElementById('lastCheckText');
+      const pill = document.getElementById('lastCheck');
+      if (!window._lastCheckedAt) return;
+      const secs = Math.round((Date.now() - window._lastCheckedAt.getTime()) / 1000);
+      let txt;
+      if (secs < 60) txt = `Live · checked ${secs}s ago`;
+      else if (secs < 3600) txt = `Live · checked ${Math.round(secs/60)}m ago`;
+      else txt = `Stale · ${Math.round(secs/3600)}h ago`;
+      el.textContent = txt;
+      if (secs > 30 * 60) pill.classList.add('stale'); else pill.classList.remove('stale');
+    }
+
+    // ── Settings panel ──
+    function initSettings() {
+      document.getElementById('iLat').value    = CONFIG.lat;
+      document.getElementById('iLon').value    = CONFIG.lon;
+      document.getElementById('iLabel').value  = CONFIG.label;
+      document.getElementById('iThresh').value = CONFIG.threshold;
+      document.getElementById('iWatch').value  = CONFIG.watch;
+      document.getElementById('iTide').value   = CONFIG.tideStation;
+
+      function buildUrl() {
+        const u = new URL(location.href.split('?')[0]);
+        u.searchParams.set('lat',       document.getElementById('iLat').value.trim());
+        u.searchParams.set('lon',       document.getElementById('iLon').value.trim());
+        u.searchParams.set('label',     document.getElementById('iLabel').value.trim());
+        u.searchParams.set('threshold', document.getElementById('iThresh').value.trim());
+        u.searchParams.set('watch',     document.getElementById('iWatch').value.trim());
+        const tide = document.getElementById('iTide').value.trim();
+        if (tide) u.searchParams.set('tideStation', tide);
+        return u.toString();
+      }
+
+      function refreshUrlOut() {
+        document.getElementById('urlOut').textContent = buildUrl();
+      }
+      ['iLat','iLon','iLabel','iThresh','iWatch','iTide'].forEach(id => {
+        document.getElementById(id).addEventListener('input', refreshUrlOut);
+      });
+      refreshUrlOut();
+
+      const _headSettingsBtn = document.getElementById('headSettingsBtn');
+      if (_headSettingsBtn) {
+        _headSettingsBtn.addEventListener('click', () => {
+          const d = document.getElementById('settingsDetails');
+          if (d) {
+            d.open = true;
+            d.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        });
+      }
+
+      const _alertsCopyBtn = document.getElementById('alertsCopyBtn');
+      if (_alertsCopyBtn) {
+        _alertsCopyBtn.addEventListener('click', async () => {
+          const topic = document.getElementById('alertsTopic')?.textContent?.trim() || '';
+          try {
+            await navigator.clipboard.writeText(topic);
+            _alertsCopyBtn.textContent = 'Copied';
+            _alertsCopyBtn.classList.add('copied');
+            setTimeout(() => {
+              _alertsCopyBtn.textContent = 'Copy';
+              _alertsCopyBtn.classList.remove('copied');
+            }, 1600);
+          } catch (e) {
+            _alertsCopyBtn.textContent = 'Press Ctrl+C';
+            setTimeout(() => { _alertsCopyBtn.textContent = 'Copy'; }, 1600);
+          }
+        });
+      }
+
+      document.getElementById('bApply').addEventListener('click', () => {
+        location.href = buildUrl();
+      });
+      document.getElementById('bShare').addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(buildUrl());
+          const b = document.getElementById('bShare');
+          const old = b.textContent;
+          b.textContent = 'Copied!';
+          setTimeout(() => b.textContent = old, 1500);
+        } catch { /* ignore */ }
+      });
+    }
+
+    // ── Boot ──
+    initSettings();
+    refresh();
+    setInterval(refresh, 15 * 60 * 1000);             // every 15 min
+    setInterval(updateLastCheckLabel, 30 * 1000);     // tick label
+    // Radar needs Leaflet, which loads with `defer` — wait for DOMContentLoaded
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initRadar);
+    } else {
+      initRadar();
+    }
+    // Refresh radar frames every 10 minutes (RainViewer publishes new ones at that cadence)
+    setInterval(() => {
+      if (RADAR.map) loadRadarFrames();
+    }, 10 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) refresh();
+    });
+    let _resizeTimer = null;
+    function handleResize() {
+      clearTimeout(_resizeTimer);
+      _resizeTimer = setTimeout(() => {
+        if (window._lastForecast) drawChart(window._lastForecast);
+      }, 120);
+    }
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleResize);
+  </script>
+</body>
+</html>
